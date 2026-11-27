@@ -1,5 +1,5 @@
 # year|artist|title|genre|s=solo artist, g=group (duos, bands and collaborations count as groups)
-# genres: pop rock hiphop rnb dance alt   — no country by design
+# genres: pop rock hiphop rnb dance alt poppunk   — no country by design
 1960|Chubby Checker|The Twist|pop|s
 1961|Ben E. King|Stand by Me|rnb|s
 1961|Ray Charles|Hit the Road Jack|rnb|s
@@ -266,12 +266,12 @@
 1993|Beck|Loser|alt|s
 1993|Janet Jackson|That's the Way Love Goes|rnb|s
 1994|The Cranberries|Zombie|alt|g
-1994|Green Day|Basket Case|alt|g
+1994|Green Day|Basket Case|poppunk|g
 1994|Weezer|Buddy Holly|alt|g
 1994|Boyz II Men|I'll Make Love to You|rnb|g
 1994|Elton John|Can You Feel the Love Tonight|pop|s
 1994|The Notorious B.I.G.|Juicy|hiphop|s
-1994|The Offspring|Come Out and Play|alt|g
+1994|The Offspring|Come Out and Play|poppunk|g
 1994|Seal|Kiss from a Rose|pop|s
 1994|Bon Jovi|Always|rock|g
 1995|Oasis|Wonderwall|alt|g
@@ -314,7 +314,7 @@
 1999|TLC|No Scrubs|rnb|g
 1999|Destiny's Child|Bills, Bills, Bills|rnb|g
 1999|Smash Mouth|All Star|rock|g
-1999|Blink-182|All the Small Things|alt|g
+1999|Blink-182|All the Small Things|poppunk|g
 1999|Christina Aguilera|Genie in a Bottle|pop|s
 1999|Eminem|My Name Is|hiphop|s
 1999|Red Hot Chili Peppers|Scar Tissue|alt|g
@@ -355,7 +355,7 @@
 2004|The Killers|Mr. Brightside|alt|g
 2004|Usher feat. Lil Jon & Ludacris|Yeah!|rnb|g
 2004|Maroon 5|This Love|pop|g
-2004|Green Day|American Idiot|alt|g
+2004|Green Day|American Idiot|poppunk|g
 2004|Franz Ferdinand|Take Me Out|alt|g
 2004|Kelly Clarkson|Since U Been Gone|pop|s
 2004|Britney Spears|Toxic|pop|s
@@ -373,11 +373,11 @@
 2006|Beyoncé|Irreplaceable|rnb|s
 2006|Snow Patrol|Chasing Cars|alt|g
 2006|Red Hot Chili Peppers|Dani California|alt|g
-2006|My Chemical Romance|Welcome to the Black Parade|alt|g
+2006|My Chemical Romance|Welcome to the Black Parade|poppunk|g
 2006|Amy Winehouse|Rehab|rnb|s
 2007|Rihanna feat. Jay-Z|Umbrella|pop|g
 2007|Kanye West|Stronger|hiphop|s
-2007|Avril Lavigne|Girlfriend|pop|s
+2007|Avril Lavigne|Girlfriend|poppunk|s
 2007|Soulja Boy|Crank That (Soulja Boy)|hiphop|s
 2007|Foo Fighters|The Pretender|rock|g
 2007|Leona Lewis|Bleeding Love|pop|s
@@ -519,3 +519,656 @@
 2024|Rosé & Bruno Mars|APT.|pop|g
 2025|Alex Warren|Ordinary|pop|s
 2025|Lady Gaga|Abracadabra|pop|s
+# ---- added from the Hitster playlist (original release years) ----
+1927|Gene Austin|My Blue Heaven|pop|s
+1931|Cab Calloway|Minnie the Moocher|pop|s
+1937|Benny Goodman|Sing, Sing, Sing|pop|s
+1939|Glenn Miller|In the Mood|pop|s
+1939|Glenn Miller|Moonlight Serenade|pop|s
+1941|Duke Ellington|Take the "A" Train|pop|s
+1944|Bing Crosby|Swinging On A Star|pop|s
+1950|Nat King Cole|Mona Lisa|pop|s
+1952|Kay Starr|Wheel Of Fortune|pop|s
+1953|Dean Martin|That's Amore|pop|s
+1954|Bill Haley & His Comets|(We're Gonna) Rock Around The Clock|rock|g
+1954|Bill Haley & His Comets|Shake, Rattle And Roll|rock|g
+1954|Ray Charles|I've Got a Woman|rnb|s
+1954|The Chordettes|Mr. Sandman|rock|g
+1955|Fats Domino|Ain't That A Shame|rock|s
+1956|Elvis Presley|Heartbreak Hotel|rock|s
+1957|Buddy Holly feat. The Crickets|That'll Be The Day|rock|g
+1957|Danny & The Juniors|At The Hop|rock|g
+1957|Elvis Presley|Jailhouse Rock|rock|s
+1957|The Everly Brothers|Bye Bye Love|rock|g
+1958|Chuck Berry|Johnny B. Goode|rock|s
+1958|Ritchie Valens|La Bamba|rock|s
+1958|The Champs|Tequila|rock|g
+1958|The Everly Brothers|All I Have to Do Is Dream|rock|g
+1958|The Platters|Smoke Gets In Your Eyes|rock|g
+1959|Bobby Darin|Dream Lover|rock|s
+1960|Brian Hyland|Itsy Bitsy Teenie Weenie Yellow Polka Dot Bikini|pop|s
+1960|Sam Cooke|(What A) Wonderful World|rnb|s
+1961|Bobby Lewis|Tossin' And Turnin'|rock|s
+1961|Del Shannon|Runaway|rock|s
+1961|Dion|The Wanderer|rock|s
+1962|Little Eva|The Locomotion|rock|s
+1962|The Contours|Do You Love Me|rnb|g
+1962|The Isley Brothers|Twist And Shout|rnb|g
+1963|Jan & Dean|Surf City|rock|g
+1963|The Beach Boys|Surfin' U.S.A.|pop|g
+1963|The Beatles|I Want To Hold Your Hand|rock|g
+1964|Mary Wells|My Guy|rnb|s
+1964|The Supremes|Where Did Our Love Go|rnb|g
+1965|Four Tops|I Can't Help Myself (Sugar Pie, Honey Bunch)|rnb|g
+1965|Jr. Walker & The All Stars|Shotgun|rnb|g
+1965|Sonny & Cher|I Got You Babe|pop|g
+1966|Four Tops|Reach Out I'll Be There|rnb|g
+1966|James Brown|It's A Man's, Man's, Man's World|rnb|s
+1966|Sam & Dave|Hold On, I'm Comin'|rnb|g
+1966|The Mamas & The Papas|Monday, Monday|alt|g
+1966|The Spencer Davis Group|Gimme Some Lovin'|alt|g
+1966|The Temptations|Ain't Too Proud To Beg|rnb|g
+1966|The Young Rascals|Good Lovin'|pop|g
+1967|Neil Diamond|Girl, You'll Be A Woman Soon|pop|s
+1967|The Doors|Break on Through (To the Other Side)|rock|g
+1967|The Grass Roots|Let's Live For Today|alt|g
+1968|Aretha Franklin|Think|rnb|s
+1968|Big Brother & The Holding Company feat. Janis Joplin|Piece of My Heart|rock|g
+1968|Cream|White Room|rock|g
+1968|Dusty Springfield|Son Of A Preacher Man|pop|s
+1968|Jimi Hendrix|All Along the Watchtower|rock|s
+1968|Sly & The Family Stone|Everyday People|rnb|g
+1968|The Mamas & The Papas|Dream A Little Dream Of Me|alt|g
+1969|Crosby, Stills, Nash & Young|Suite: Judy Blue Eyes|alt|g
+1969|Neil Diamond|Sweet Caroline|pop|s
+1969|The 5th Dimension|Aquarius/Let the Sunshine In|pop|g
+1969|The Beatles|Get Back|rock|g
+1969|The Hollies|He Ain't Heavy, He's My Brother|pop|g
+1970|Chicago|25 or 6 to 4|rock|g
+1970|James Brown|Get Up (I Feel Like Being A) Sex Machine|rnb|s
+1970|James Taylor|Fire and Rain|alt|s
+1970|Stevie Wonder|Signed, Sealed, Delivered (I'm Yours)|rnb|s
+1970|The Kinks|Lola|alt|g
+1971|Carpenters|Superstar|pop|g
+1971|Cher|Gypsys, Tramps & Thieves|pop|s
+1971|David Bowie|Life on Mars?|rock|s
+1971|Ike & Tina Turner|Proud Mary|rnb|g
+1971|Janis Joplin|Me and Bobby McGee|rock|s
+1971|Tommy James|Draggin' the Line|pop|s
+1972|Al Green|Love and Happiness|rnb|s
+1972|America|A Horse with No Name|alt|g
+1972|Billy Preston|Will It Go Round In Circles|rnb|s
+1972|Elvis Presley|Burning Love|rock|s
+1972|Jackson Browne|Doctor My Eyes|alt|s
+1972|Lou Reed|Walk On the Wild Side|alt|s
+1972|Stevie Wonder|You Are The Sunshine Of My Life|rnb|s
+1973|Golden Earring|Radar Love|rock|g
+1973|Grand Funk Railroad|We're An American Band|rock|g
+1973|Hues Corporation|Rock the Boat|dance|g
+1973|Kool & The Gang|Jungle Boogie|rnb|g
+1973|Redbone|Come and Get Your Love|pop|g
+1973|Styx|Lady|rock|g
+1973|Sweet|Ballroom Blitz|rock|g
+1973|The Doobie Brothers|Long Train Runnin'|rock|g
+1973|ZZ Top|La Grange|rock|g
+1974|Bob Marley & The Wailers|No Woman No Cry|pop|g
+1974|Eric Clapton|I Shot The Sheriff|rock|s
+1974|George McCrae|Rock Your Baby|rnb|s
+1974|LaBelle|Lady Marmalade|rnb|g
+1974|Rufus feat. Chaka Khan|Tell Me Something Good|rnb|g
+1974|Steely Dan|Rikki Don't Lose That Number|rock|g
+1975|Aerosmith|Walk This Way|rock|g
+1975|Eagles|One of These Nights|rock|g
+1975|Eric Carmen|All By Myself|rock|s
+1975|Hot Chocolate|You Sexy Thing|rnb|g
+1975|Paul Simon|50 Ways to Leave Your Lover|pop|s
+1975|The Four Seasons|December, 1963 (Oh What a Night!)|pop|g
+1975|Van McCoy|The Hustle|dance|s
+1976|Andrew Gold|Lonely Boy|rock|s
+1976|Bob Seger|Night Moves|rock|s
+1976|Boz Scaggs|Lowdown|rock|s
+1976|Chicago|If You Leave Me Now|rock|g
+1976|Elton John feat. Kiki Dee|Don't Go Breaking My Heart|pop|g
+1976|Elvin Bishop|Fooled Around And Fell In Love|rock|s
+1976|KC & The Sunshine Band|(Shake, Shake, Shake) Shake Your Booty|dance|g
+1976|Kansas|Carry on Wayward Son|rock|g
+1976|Leo Sayer|When I Need You|rock|s
+1976|Starland Vocal Band|Afternoon Delight|rock|g
+1976|Stephen Bishop|On And On|rock|s
+1976|Steve Miller Band|Rock'n Me|rock|g
+1976|Stevie Wonder|I Wish|rnb|s
+1976|The Runaways|Cherry Bomb|alt|g
+1976|The Trammps|Disco Inferno|rnb|g
+1976|Wings|Silly Love Songs|pop|g
+1977|ABBA|Take A Chance On Me|pop|g
+1977|Cheap Trick|I Want You to Want Me|rock|g
+1977|Commodores|Brick House|rnb|g
+1977|Commodores|Easy|rnb|g
+1977|Daryl Hall & John Oates|Rich Girl|pop|g
+1977|Fleetwood Mac|Don't Stop|rock|g
+1977|Heart|Barracuda|rock|g
+1977|Jimmy Buffett|Margaritaville|pop|s
+1977|Meat Loaf|Paradise By the Dashboard Light|rock|s
+1977|Steely Dan|Peg|rock|g
+1977|Supertramp|Give A Little Bit|rock|g
+1977|The Emotions|Best of My Love|rnb|g
+1978|A Taste Of Honey|Boogie Oogie Oogie|dance|g
+1978|Ambrosia|How Much I Feel|rock|g
+1978|Barry Manilow|Copacabana (At the Copa)|rock|s
+1978|Bob Seger|Old Time Rock & Roll|rock|s
+1978|Boston|Don't Look Back|rock|g
+1978|Commodores|Three Times A Lady|rnb|g
+1978|Gerry Rafferty|Baker Street|rock|s
+1978|Peaches & Herb|Reunited|dance|g
+1978|Sylvester|You Make Me Feel (Mighty Real)|dance|s
+1978|The Doobie Brothers|What a Fool Believes|rock|g
+1978|The Pointer Sisters|Fire|dance|g
+1978|Warren Zevon|Werewolves of London|pop|s
+1979|Anita Ward|Ring My Bell|dance|s
+1979|CHIC|Good Times|rnb|g
+1979|Christopher Cross|Sailing|rock|s
+1979|Donna Summer|Bad Girls|dance|s
+1979|Little River Band|Cool Change|rock|g
+1979|Pat Benatar|Heartbreaker|rock|s
+1979|Rickie Lee Jones|Chuck E's in Love|pop|s
+1979|Rupert Holmes|Escape (The Pina Colada Song)|rock|s
+1979|Smokey Robinson|Cruisin'|rnb|s
+1979|Van Halen|Dance the Night Away|rock|g
+1980|AC/DC|You Shook Me All Night Long|rock|g
+1980|Ambrosia|Biggest Part of Me|rock|g
+1980|Blondie|Rapture|pop|g
+1980|Daryl Hall & John Oates|You Make My Dreams (Come True)|pop|g
+1980|Diana Ross|I'm Coming Out|rnb|s
+1980|Grover Washington Jr. feat. Bill Withers|Just the Two of Us|rnb|g
+1980|Irene Cara|Fame|pop|s
+1980|REO Speedwagon|Keep on Loving You|rock|g
+1981|Depeche Mode|Just Can't Get Enough|alt|g
+1981|Journey|Who's Crying Now|rock|g
+1981|Queen feat. David Bowie|Under Pressure|rock|g
+1981|Rick James|Super Freak|rnb|s
+1981|The Go-Go's|We Got The Beat|alt|g
+1981|The Rolling Stones|Start Me Up|rock|g
+1981|Tommy Tutone|867-5309 / Jenny|rock|g
+1981|Toni Basil|Hey Mickey|pop|s
+1982|Dazz Band|Let It Whip|rnb|g
+1982|Joe Cocker feat. Jennifer Warnes|Up Where We Belong|rock|g
+1982|John Mellencamp|Jack & Diane|rock|s
+1982|Prince|1999|rnb|s
+1982|Prince|Little Red Corvette|rnb|s
+1982|Roxy Music|More Than This|rock|g
+1982|TOTO|Rosanna|rock|g
+1982|The Pointer Sisters|I'm So Excited|dance|g
+1982|Yazoo|Don't Go|alt|g
+1983|Billy Joel|Uptown Girl|rock|s
+1983|Donna Summer|She Works Hard For The Money|dance|s
+1983|Matthew Wilder|Break My Stride|pop|s
+1983|Michael Sembello|Maniac|pop|s
+1983|Night Ranger|Sister Christian|rock|g
+1983|ZZ Top|Legs (2008 Remaster)|rock|g
+1984|Bonnie Tyler|Holding Out for a Hero|pop|s
+1984|Bryan Adams|Heaven|rock|s
+1984|Chaka Khan|I Feel for You|rnb|s
+1984|Don Henley|The Boys Of Summer|rock|s
+1984|Phil Collins|Against All Odds (Take a Look at Me Now)|rock|s
+1984|Rockwell|Somebody's Watching Me|rnb|s
+1984|The Cars|You Might Think|alt|g
+1985|Dire Straits|Walk Of Life|rock|g
+1985|Eddie Murphy|Party All the Time|pop|s
+1985|James Brown|Living in America|rnb|s
+1985|John Mellencamp|R.O.C.K. In The U.S.A. (A Salute To 60's Rock)|rock|s
+1985|Katrina & The Waves|Walking On Sunshine|pop|g
+1985|Mr. Mister|Broken Wings|rock|g
+1985|Survivor|Burning Heart|pop|g
+1985|Tears For Fears|Shout|alt|g
+1985|The Waterboys|The Whole of the Moon|alt|g
+1985|Tom Petty and the Heartbreakers|Don't Come Around Here No More|rock|g
+1985|Whitney Houston|Saving All My Love for You|pop|s
+1986|Anita Baker|Sweet Love|rnb|s
+1986|Bruce Hornsby and the Range|The Way It Is|pop|g
+1986|Chris de Burgh|The Lady In Red|rock|s
+1986|Crowded House|Don't Dream It's Over|rock|g
+1986|Janet Jackson|What Have You Done For Me Lately|rnb|s
+1986|Madonna|La Isla Bonita|pop|s
+1986|Paul Simon|You Can Call Me Al|pop|s
+1986|Prince|Kiss|rnb|s
+1986|The Bangles|Manic Monday|alt|g
+1987|Bill Medley feat. Jennifer Warnes|(I've Had) The Time of My Life|pop|g
+1987|Bruce Springsteen|Brilliant Disguise|rock|s
+1987|Fleetwood Mac|Everywhere|rock|g
+1987|Gipsy Kings|Bamboléo|pop|g
+1987|Heart|Alone|rock|g
+1987|Joe Cocker|Unchain My Heart|rock|s
+1987|R.E.M.|The One I Love|alt|g
+1987|Taylor Dayne|Tell It to My Heart|dance|s
+1987|Was (Not Was)|Walk The Dinosaur|dance|g
+1988|Cheap Trick|The Flame|rock|g
+1988|Edie Brickell & New Bohemians|What I Am|alt|g
+1988|Enya|Orinoco Flow|alt|s
+1988|Milli Vanilli|Girl You Know It's True|dance|g
+1988|New Kids On The Block|You Got It (The Right Stuff)|pop|g
+1988|Paula Abdul|Cold Hearted|pop|s
+1988|Steve Winwood|Roll With It|rock|s
+1988|The Proclaimers|I'm Gonna Be (500 Miles)|rock|g
+1989|Aerosmith|Love In An Elevator|rock|g
+1989|Biz Markie|Just a Friend|hiphop|s
+1989|Chris Isaak|Wicked Game|rock|s
+1989|Don Henley|The End Of The Innocence|rock|s
+1989|Faith No More|Epic|hiphop|g
+1989|Janet Jackson|Miss You Much|rnb|s
+1989|Phil Collins|Another Day in Paradise|rock|s
+1989|Richard Marx|Right Here Waiting|rock|s
+1989|Roy Orbison|You Got It|rock|s
+1989|Simple Minds|Belfast Child|alt|g
+1989|Soul II Soul feat. Caron Wheeler|Back To Life (However Do You Want Me)|rnb|g
+1989|Tone-Loc|Funky Cold Medina|pop|s
+1989|UB40|Kingston Town|pop|g
+1990|AC/DC|Thunderstruck|rock|g
+1990|Alice In Chains|Man in the Box|alt|g
+1990|Bell Biv DeVoe|Poison|rnb|g
+1990|C & C Music Factory feat. Freedom Williams|Things That Make You Go Hmmmm|hiphop|g
+1990|EMF|Unbelievable|pop|g
+1990|En Vogue|Hold On|rnb|g
+1990|Extreme|More Than Words|rock|g
+1990|Londonbeat|I've Been Thinking About You|dance|g
+1990|Seal|Crazy|pop|s
+1991|Amy Grant|Baby, Baby|pop|s
+1991|Bonnie Raitt|Something To Talk About|pop|s
+1991|Jesus Jones|Right Here Right Now|alt|g
+1991|Lenny Kravitz|It Ain't Over 'Til It's Over|rock|s
+1991|Marc Cohn|Walking in Memphis|pop|s
+1991|Marky Mark And The Funky Bunch feat. Loleatta Holloway|Good Vibrations|hiphop|g
+1991|Naughty By Nature|O.P.P|hiphop|g
+1991|Nirvana|Come As You Are|alt|g
+1991|Red Hot Chili Peppers|Give It Away|alt|g
+1991|Right Said Fred|I'm Too Sexy|dance|g
+1991|Shanice|I Love Your Smile|rnb|s
+1991|Spin Doctors|Two Princes|rock|g
+1991|Toad The Wet Sprocket|All I Want|rock|g
+1992|Arrested Development|Tennessee|hiphop|g
+1992|En Vogue|Free Your Mind|rnb|g
+1992|Gin Blossoms|Hey Jealousy|rock|g
+1992|R.E.M.|Everybody Hurts|alt|g
+1992|Soul Asylum|Runaway Train|alt|g
+1992|The Black Crowes|Remedy|rock|g
+1992|The Cure|Friday I'm in Love|alt|g
+1992|Vanessa Williams|Save The Best For Last|pop|s
+1993|Billy Joel|The River of Dreams|rock|s
+1993|Counting Crows|Mr. Jones|rock|g
+1993|Culture Beat|Mr. Vain|dance|g
+1993|Duran Duran|Come Undone|alt|g
+1993|Melissa Etheridge|I'm The Only One|rock|s
+1993|Pearl Jam|Daughter|alt|g
+1993|Reel 2 Real feat. The Mad Stuntman & Erick Morillo|I Like To Move It|dance|g
+1993|Salt-N-Pepa|Shoop|hiphop|g
+1994|All-4-One|I Swear|pop|g
+1994|Beastie Boys|Sabotage|hiphop|g
+1994|Blues Traveler|Run-Around|pop|g
+1994|Bruce Springsteen|Streets of Philadelphia|rock|s
+1994|Collective Soul|Shine|alt|g
+1994|Des'ree|You Gotta Be|pop|s
+1994|Dionne Farris|I Know|rnb|s
+1994|Hootie & The Blowfish|Let Her Cry|rock|g
+1994|Lisa Loeb & Nine Stories|Stay (I Missed You)|pop|g
+1994|Rednex|Cotton Eye Joe|dance|g
+1994|Scatman John|Scatman (ski-ba-bop-ba-dop-bop)|dance|s
+1994|Sheryl Crow|All I Wanna Do|rock|s
+1994|Soundgarden|Black Hole Sun|alt|g
+1994|Stone Temple Pilots|Interstate Love Song|alt|g
+1994|The Offspring|Self Esteem|poppunk|g
+1994|Wet Wet Wet|Love Is All Around|pop|g
+1995|311|Down|hiphop|g
+1995|Alanis Morissette|Ironic|alt|s
+1995|Chris Isaak|Baby Did A Bad Bad Thing|rock|s
+1995|Everclear|Santa Monica|alt|g
+1995|Jewel|You Were Meant For Me|pop|s
+1995|Montell Jordan|This Is How We Do It|rnb|s
+1995|Natalie Merchant|Wonder|alt|s
+1995|Shaggy|Mr Boombastic|pop|s
+1995|Take That|Back for Good|pop|g
+1995|The Goo Goo Dolls|Name|rock|g
+1995|The Smashing Pumpkins|Bullet With Butterfly Wings|alt|g
+1995|Tracy Chapman|Give Me One Reason|pop|s
+1996|Backstreet Boys|Quit Playing Games|pop|g
+1996|Blackstreet feat. Dr. Dre & Queen Pen|No Diggity|hiphop|g
+1996|Duncan Sheik|Barely Breathing|pop|s
+1996|Gin Blossoms|Follow You Down|rock|g
+1996|Mark Morrison|Return of the Mack|rnb|s
+1996|Quad City DJ's|C'mon N' Ride It (The Train)|hiphop|g
+1996|R. Kelly|I Believe I Can Fly|rnb|s
+1996|Sheryl Crow|If It Makes You Happy|rock|s
+1996|The Wallflowers|One Headlight|rock|g
+1997|Foo Fighters|Everlong|alt|g
+1997|Marcy Playground|Sex & Candy|alt|g
+1997|Meredith Brooks|Bitch|rock|s
+1997|Savage Garden|Truly Madly Deeply|pop|g
+1997|Sixpence None The Richer|Kiss Me|pop|g
+1997|Smash Mouth|Walkin' On The Sun|rock|g
+1997|Sugar Ray feat. Super Cat|Fly|rock|g
+1998|B*Witched|C'est La Vie|pop|g
+1998|Barenaked Ladies|One Week|alt|g
+1998|Brandy feat. Monica|The Boy Is Mine|rnb|g
+1998|Cher|Strong Enough|pop|s
+1998|Fastball|The Way|alt|g
+1998|Fatboy Slim|Praise You|dance|s
+1998|Hole|Celebrity Skin|alt|g
+1998|Lenny Kravitz|Fly Away|rock|s
+1998|New Radicals|You Get What You Give|pop|g
+1998|The Goo Goo Dolls|Slide|rock|g
+1999|Destiny's Child|Say My Name|rnb|g
+1999|Incubus|Drive|alt|g
+1999|Jennifer Lopez|If You Had My Love|pop|s
+1999|Jennifer Lopez|Let's Get Loud|pop|s
+1999|Macy Gray|I Try|rnb|s
+1999|Moby|Porcelain|dance|s
+1999|Vertical Horizon|Everything You Want|rock|g
+2000|*NSYNC|It's Gonna Be Me|pop|g
+2000|3 Doors Down|Kryptonite|alt|g
+2000|Aaliyah|Try Again|rnb|s
+2000|Bon Jovi|It's My Life|rock|g
+2000|Destiny's Child|Jumpin', Jumpin'|rnb|g
+2000|Lifehouse|Hanging By A Moment|alt|g
+2000|Ludacris|What's Your Fantasy|hiphop|s
+2000|Madonna|Music|pop|s
+2000|Nine Days|Absolutely (Story of a Girl) (Sweet Sixteen Edition)|rock|g
+2000|Shaggy feat. Rik Rok|It Wasn't Me|pop|g
+2000|Uncle Kracker|Follow Me|pop|s
+2001|Blu Cantrell|Hit 'Em Up Style (Oops!)|rnb|s
+2001|Destiny's Child|Survivor|rnb|g
+2001|Enrique Iglesias|Hero|pop|s
+2001|Jimmy Eat World|The Middle|poppunk|g
+2001|Mary J. Blige|Family Affair|rnb|s
+2001|Michelle Branch|All You Wanted|pop|s
+2001|Missy Elliott|Get Ur Freak On|hiphop|s
+2001|No Doubt|Hella Good|pop|g
+2001|No Doubt feat. Bounty Killer|Hey Baby|pop|g
+2001|P!nk|Get the Party Started|pop|s
+2001|Puddle Of Mudd|Blurry|alt|g
+2001|Weezer|Island In The Sun|alt|g
+2002|Avril Lavigne|Sk8er Boi|pop|s
+2002|Foo Fighters|All My Life|alt|g
+2002|Jennifer Lopez feat. LL COOL J|All I Have|rnb|g
+2002|Missy Elliott|Work It|hiphop|s
+2002|Nelly feat. Kelly Rowland|Dilemma|hiphop|g
+2002|Red Hot Chili Peppers|By the Way|alt|g
+2002|Sheryl Crow|Soak Up The Sun|rock|s
+2003|Hoobastank|The Reason|rock|g
+2003|Jet|Are You Gonna Be My Girl|rock|g
+2003|John Mayer|Daughters|pop|s
+2003|Kelis|Milkshake|rnb|s
+2003|Kelly Clarkson|Miss Independent|pop|s
+2003|The Postal Service|Such Great Heights|pop|g
+2003|Wayne Wonder|No Letting Go|rnb|s
+2004|Ashlee Simpson|Pieces Of Me|pop|s
+2004|Black Eyed Peas|Let's Get It Started|pop|g
+2004|Ciara feat. Missy Elliott|1, 2 Step|hiphop|g
+2004|Eric Prydz|Call on Me|dance|s
+2004|Green Day|Wake Me up When September Ends|poppunk|g
+2004|Gwen Stefani|What You Waiting For?|pop|s
+2004|Gwen Stefani feat. Eve|Rich Girl|pop|g
+2004|Kelly Clarkson|Because of You|pop|s
+2004|Kelly Clarkson|Behind These Hazel Eyes|pop|s
+2004|Mario|Let Me Love You|rnb|s
+2004|Natasha Bedingfield|Unwritten|pop|s
+2005|50 Cent feat. Olivia|Candy Shop|hiphop|g
+2005|Akon|Lonely|rnb|s
+2005|Black Eyed Peas|Don't Phunk With My Heart|pop|g
+2005|Fall Out Boy|Dance, Dance|poppunk|g
+2005|Fall Out Boy|Sugar, We're Goin Down|poppunk|g
+2005|Plain White T's|Hey There Delilah|alt|g
+2005|Sean Paul|Temperature|hiphop|s
+2005|The Fray|Over My Head (Cable Car)|rock|g
+2005|The Pussycat Dolls|Buttons|pop|g
+2005|Thirty Seconds To Mars|The Kill|alt|g
+2006|Corinne Bailey Rae|Put Your Records On|pop|s
+2006|Fergie|Big Girls Don't Cry|pop|s
+2006|Fergie feat. Ludacris|Glamorous|pop|g
+2006|Fergie feat. will.i.am|Fergalicious|pop|g
+2006|Gwen Stefani feat. Akon|The Sweet Escape|pop|g
+2006|Justin Timberlake|What Goes Around.../...Comes Around (Interlude)|pop|s
+2006|Lily Allen|Smile|pop|s
+2006|Nelly Furtado|Maneater|pop|s
+2006|P!nk|Who Knew|pop|s
+2007|Alicia Keys|No One|rnb|s
+2007|Colbie Caillat|Bubbly|pop|s
+2007|Flo Rida feat. T-Pain|Low|hiphop|g
+2007|MGMT|Kids|alt|g
+2007|MIKA|Grace Kelly|pop|s
+2007|Metro Station|Shake It|poppunk|g
+2007|Rihanna|Don't Stop The Music|pop|s
+2007|Sara Bareilles|Love Song|pop|s
+2007|Sean Kingston|Beautiful Girls|pop|s
+2007|Timbaland feat. OneRepublic|Apologize|pop|g
+2008|Britney Spears|Womanizer|pop|s
+2008|Cage The Elephant|Ain't No Rest for the Wicked|alt|g
+2008|Estelle|American Boy|rnb|s
+2008|Kevin Rudolf feat. Lil Wayne|Let It Rock|pop|g
+2008|Lady Gaga feat. Colby O'Donis|Just Dance|pop|g
+2008|P!nk|So What|pop|s
+2009|Iyaz|Replay|pop|s
+2009|Jason Derulo|Whatcha Say|pop|s
+2009|Owl City|Fireflies|pop|s
+2009|Pitbull|I Know You Want Me (Calle Ocho)|dance|s
+2009|Taio Cruz feat. Ludacris|Break Your Heart|pop|g
+2010|Aloe Blacc|I Need A Dollar|pop|s
+2010|B.o.B feat. Hayley Williams|Airplanes|pop|g
+2010|Black Eyed Peas|Just Can’t Get Enough|pop|g
+2010|Justin Bieber feat. Ludacris|Baby|pop|g
+2010|Lupe Fiasco|The Show Goes On|hiphop|s
+2010|Martin Solveig feat. Dragonette|Hello|dance|g
+2010|Neon Trees|Animal|alt|g
+2010|USHER feat. Pitbull|DJ Got Us Fallin' In Love|rnb|g
+2011|Andy Grammer|Keep Your Head Up|pop|s
+2011|Gym Class Heroes feat. Adam Levine|Stereo Hearts|pop|g
+2011|Jennifer Lopez feat. Pitbull|On The Floor|pop|g
+2011|Jessie J|Domino|pop|s
+2011|Jessie J feat. B.o.B|Price Tag|pop|g
+2011|LMFAO|Sexy And I Know It|pop|g
+2011|Lana Del Rey|Video Games|pop|s
+2011|One Direction|What Makes You Beautiful|pop|g
+2011|The Black Keys|Lonely Boy|rock|g
+2011|The Wanted|Glad You Came|pop|g
+2011|fun. feat. Janelle Monáe|We Are Young|alt|g
+2012|Alicia Keys|Girl on Fire|rnb|s
+2012|Baauer|Harlem Shake|hiphop|s
+2012|Flo Rida|Whistle|hiphop|s
+2012|Icona Pop feat. Charli xcx|I Love It|pop|g
+2012|Imagine Dragons|Demons|rock|g
+2012|Kesha|Die Young|pop|s
+2012|Lana Del Rey|Summertime Sadness|pop|s
+2012|Maroon 5 feat. Wiz Khalifa|Payphone|pop|g
+2012|Mumford & Sons|I Will Wait|alt|g
+2012|P!nk feat. Nate Ruess|Just Give Me a Reason|pop|g
+2012|will.i.am feat. Britney Spears|Scream & Shout|pop|g
+2013|Avicii|Hey Brother|dance|s
+2013|Katy Perry feat. Juicy J|Dark Horse|pop|g
+2013|Miley Cyrus|We Can't Stop|pop|s
+2013|One Direction|Story of My Life|pop|g
+2013|OneRepublic|Counting Stars|pop|g
+2013|Pitbull feat. Kesha|Timber|dance|g
+2013|Robin Thicke feat. T.I. & Pharrell Williams|Blurred Lines|rnb|g
+2013|Selena Gomez|Come & Get It|pop|s
+2014|Calvin Harris|Summer|dance|s
+2014|Enrique Iglesias feat. Descemer Bueno & Gente De Zona|Bailando|dance|g
+2014|Iggy Azalea feat. Charli xcx|Fancy|pop|g
+2014|J. Cole|No Role Modelz|hiphop|s
+2014|Jessie J feat. Ariana Grande & Nicki Minaj|Bang Bang|pop|g
+2014|Maroon 5|Sugar|pop|g
+2014|Pitbull feat. John Ryan|Fireball|dance|g
+2014|Sia|Chandelier|pop|s
+2014|Taylor Swift|Bad Blood|pop|s
+2014|The Black Keys|Fever|rock|g
+2014|The Script|Superheroes|pop|g
+2015|Carly Rae Jepsen|I Really Like You|pop|s
+2015|DNCE|Cake By The Ocean|pop|g
+2015|Ellie Goulding|Love Me Like You Do|pop|s
+2015|Flo Rida|My House|hiphop|s
+2015|Justin Bieber|Love Yourself|pop|s
+2015|Lukas Graham|7 Years|pop|s
+2015|Mike Posner feat. Seeb|I Took A Pill In Ibiza|dance|g
+2015|Post Malone|White Iverson|hiphop|s
+2015|Shawn Mendes feat. Camila Cabello|I Know What You Did Last Summer|pop|g
+2016|Alessia Cara|Scars To Your Beautiful|pop|s
+2016|Ariana Grande|Dangerous Woman|pop|s
+2016|Calvin Harris|My Way|dance|s
+2016|Charlie Puth feat. Selena Gomez|We Don't Talk Anymore|pop|g
+2016|Clean Bandit feat. Anne-Marie & Sean Paul|Rockabye|dance|g
+2016|Rae Sremmurd feat. Gucci Mane|Black Beatles|hiphop|g
+2016|Rihanna|Love On The Brain|pop|s
+2016|Shawn Mendes|Mercy|pop|s
+2016|The Chainsmokers feat. Daya|Don't Let Me Down|pop|g
+2016|The Lumineers|Ophelia|alt|g
+2017|Avicii feat. Sandro Cavazza|Without You|dance|g
+2017|Charlie Puth|Attention|pop|s
+2017|Foster The People|Sit Next to Me|alt|g
+2017|Halsey|Bad At Love|pop|s
+2017|Imagine Dragons|Thunder|rock|g
+2017|Julia Michaels|Issues|pop|s
+2017|NF|Let You Down|hiphop|s
+2017|Portugal. The Man|Live in the Moment|alt|g
+2017|The Chainsmokers feat. Coldplay|Something Just Like This|pop|g
+2017|lovelytheband|broken|alt|g
+2018|Cardi B feat. Bad Bunny & J Balvin|I Like It|hiphop|g
+2018|Dominic Fike|Babydoll|alt|s
+2018|Juice WRLD|Lucid Dreams|hiphop|s
+2018|Post Malone feat. Swae Lee|Sunflower|hiphop|g
+2018|SHAED|Trampoline|alt|g
+2018|benny blanco feat. Halsey & Khalid|Eastside|pop|g
+2019|Chris Brown|Under The Influence|rnb|s
+2019|Harry Styles|Adore You|pop|s
+2019|Jonas Brothers|Only Human|pop|g
+2019|Jonas Brothers|Sucker|pop|g
+2019|Khalid feat. Disclosure|Talk|dance|g
+2019|Matt Maeson|Cringe|alt|s
+2019|Taylor Swift|Cruel Summer|pop|s
+2020|Ava Max|Kings & Queens|pop|s
+2020|Charli xcx|party 4 u|pop|s
+2020|DaBaby feat. Roddy Ricch|ROCKSTAR|hiphop|g
+2020|Dua Lipa|Break My Heart|pop|s
+2020|Jack Harlow|WHATS POPPIN|hiphop|s
+2020|Jawsh 685 feat. Jason Derulo|Savage Love (Laxed – Siren Beat)|pop|g
+2020|Kali Uchis|telepatía|rnb|s
+2020|Megan Thee Stallion|Savage|hiphop|s
+2020|mgk feat. blackbear|my ex's best friend|poppunk|g
+2021|Ed Sheeran|Shivers|pop|s
+2021|GAYLE|abc (nicer)|rock|s
+2021|Imagine Dragons feat. JID|Enemy|rock|g
+2021|Justin Bieber|Anyone|pop|s
+2021|Latto|Big Energy|hiphop|s
+2021|Lil Nas X feat. Jack Harlow|INDUSTRY BABY|hiphop|g
+2021|Olivia Rodrigo|brutal|pop|s
+2022|David Guetta feat. Bebe Rexha|I'm Good (Blue)|dance|g
+2022|Harry Styles|Late Night Talking|pop|s
+2022|JVKE|golden hour|pop|s
+2022|Meghan Trainor|Made You Look|pop|s
+2022|Metro Boomin feat. The Weeknd & 21 Savage|Creepin'|hiphop|g
+2022|Nicky Youre feat. hey daisy|Sunroof|pop|g
+2022|OneRepublic|I Ain't Worried|pop|g
+2022|Post Malone feat. Doja Cat|I Like You (A Happier Song)|hiphop|g
+2023|Billie Eilish|What Was I Made For?|pop|s
+2023|Chappell Roan|HOT TO GO!|pop|s
+2023|Dua Lipa|Houdini|pop|s
+2023|Laufey|From The Start|pop|s
+2023|Mitski|My Love Mine All Mine|pop|s
+2023|NewJeans|OMG|pop|g
+2023|Paul Russell|Lil Boo Thang|pop|s
+2023|Sabrina Carpenter|Feather|pop|s
+2024|Benson Boone|In The Stars|pop|s
+2024|Gracie Abrams|That’s So True|pop|s
+2024|Ravyn Lenae|Love Me Not|rnb|s
+2024|The Marías|No One Noticed|pop|g
+2025|Bad Bunny|DtMF|pop|s
+2025|Bad Bunny|EL CLúB|pop|s
+2025|Drake|NOKIA|hiphop|s
+2025|Olivia Dean|Man I Need|rnb|s
+2025|Sabrina Carpenter|When Did You Get Hot?|pop|s
+2025|Tate McRae|Sports car|pop|s
+2025|sombr|back to friends|pop|s
+2026|BTS|SWIM|pop|g
+2026|Lady Gaga feat. Doechii|RUNWAY|pop|g
+2026|Noah Kahan|The Great Divide|pop|s
+2026|Olivia Rodrigo|drop dead|pop|s
+2026|Shakira feat. Burna Boy|Dai Dai|dance|g
+# ---- pop punk bangers ----
+1994|Green Day|Longview|poppunk|g
+1995|Green Day|When I Come Around|poppunk|g
+1997|Green Day|Good Riddance (Time of Your Life)|poppunk|g
+2004|Green Day|Boulevard of Broken Dreams|poppunk|g
+2004|Green Day|Holiday|poppunk|g
+1998|The Offspring|Pretty Fly (For a White Guy)|poppunk|g
+1998|The Offspring|The Kids Aren't Alright|poppunk|g
+1997|Blink-182|Dammit|poppunk|g
+1999|Blink-182|What's My Age Again?|poppunk|g
+1999|Blink-182|Adam's Song|poppunk|g
+2001|Blink-182|The Rock Show|poppunk|g
+2001|Blink-182|First Date|poppunk|g
+2003|Blink-182|I Miss You|poppunk|g
+2001|Sum 41|Fat Lip|poppunk|g
+2001|Sum 41|In Too Deep|poppunk|g
+2002|Sum 41|Still Waiting|poppunk|g
+2002|Good Charlotte|Lifestyles of the Rich & Famous|poppunk|g
+2002|Good Charlotte|The Anthem|poppunk|g
+2002|New Found Glory|My Friends Over You|poppunk|g
+2001|Jimmy Eat World|Sweetness|poppunk|g
+2004|Jimmy Eat World|Pain|poppunk|g
+2002|Simple Plan|I'm Just a Kid|poppunk|g
+2002|Simple Plan|Perfect|poppunk|g
+2004|Simple Plan|Welcome to My Life|poppunk|g
+2003|Yellowcard|Ocean Avenue|poppunk|g
+2003|Fall Out Boy|Grand Theft Autumn / Where Is Your Boy|poppunk|g
+2007|Fall Out Boy|Thnks fr th Mmrs|poppunk|g
+2007|Fall Out Boy|This Ain't a Scene, It's an Arms Race|poppunk|g
+2013|Fall Out Boy|My Songs Know What You Did in the Dark (Light Em Up)|poppunk|g
+2005|Panic! at the Disco|I Write Sins Not Tragedies|poppunk|g
+2004|My Chemical Romance|Helena|poppunk|g
+2004|My Chemical Romance|I'm Not Okay (I Promise)|poppunk|g
+2006|My Chemical Romance|Famous Last Words|poppunk|g
+2007|Paramore|Misery Business|poppunk|g
+2009|Paramore|Ignorance|poppunk|g
+2013|Paramore|Still Into You|poppunk|g
+2002|The All-American Rejects|Swing, Swing|poppunk|g
+2005|The All-American Rejects|Dirty Little Secret|poppunk|g
+2008|The All-American Rejects|Gives You Hell|poppunk|g
+2006|Boys Like Girls|The Great Escape|poppunk|g
+2009|Boys Like Girls|Love Drunk|poppunk|g
+2002|Taking Back Sunday|Cute Without the 'E' (Cut from the Team)|poppunk|g
+2006|Taking Back Sunday|MakeDamnSure|poppunk|g
+2003|Brand New|The Quiet Things That No One Ever Knows|poppunk|g
+2004|Hawthorne Heights|Ohio Is for Lovers|poppunk|g
+2003|Story of the Year|Until the Day I Die|poppunk|g
+2002|The Used|The Taste of Ink|poppunk|g
+2006|Hellogoodbye|Here (In Your Arms)|poppunk|g
+2007|All Time Low|Dear Maria, Count Me In|poppunk|g
+2009|All Time Low|Weightless|poppunk|g
+1999|Lit|My Own Worst Enemy|poppunk|g
+2002|Bowling for Soup|Girl All the Bad Guys Want|poppunk|g
+2004|Bowling for Soup|1985|poppunk|g
+2004|Avril Lavigne|My Happy Ending|poppunk|s
+2003|Fountains of Wayne|Stacy's Mom|poppunk|g
+2004|Relient K|Be My Escape|poppunk|g
+2007|We the Kings|Check Yes Juliet|poppunk|g
+2005|Motion City Soundtrack|Everything Is Alright|poppunk|g
+2002|Something Corporate|I Woke Up in a Car|poppunk|g
+2014|5 Seconds of Summer|She Looks So Perfect|poppunk|g
+2020|mgk|bloody valentine|poppunk|s
+2021|WILLOW feat. Travis Barker|t r a n s p a r e n t s o u l|poppunk|g
+2022|Avril Lavigne|Bite Me|poppunk|s
+2000|New Found Glory|Hit or Miss|poppunk|g
+2002|New Found Glory|Head on Collision|poppunk|g
+2004|New Found Glory|All Downhill from Here|poppunk|g
+2000|New Found Glory|Kiss Me|poppunk|g
+2005|The All-American Rejects|Move Along|poppunk|g
+2006|The All-American Rejects|It Ends Tonight|poppunk|g
+1994|The Offspring|Gotta Get Away|poppunk|g
+1997|The Offspring|All I Want|poppunk|g
+1997|The Offspring|Gone Away|poppunk|g
+1998|The Offspring|Why Don't You Get a Job?|poppunk|g
+2000|The Offspring|Original Prankster|poppunk|g
+2003|The Offspring|Hit That|poppunk|g
+2008|The Offspring|You're Gonna Go Far, Kid|poppunk|g
+1993|The Smashing Pumpkins|Today|alt|g
+1993|The Smashing Pumpkins|Cherub Rock|alt|g
+1993|The Smashing Pumpkins|Disarm|alt|g
+1995|The Smashing Pumpkins|Tonight, Tonight|alt|g
+1996|The Smashing Pumpkins|Zero|alt|g
+1998|The Smashing Pumpkins|Ava Adore|alt|g
+1993|The Smashing Pumpkins|Mayonaise|alt|g

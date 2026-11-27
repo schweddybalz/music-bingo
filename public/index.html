@@ -6,6 +6,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="theme-color" content="#0b0b12">
 <title>Music Bingo</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
 <style>
   body { padding: calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 20px); min-height: 100vh; }
@@ -179,12 +182,17 @@
     }
     // My card
     const winLine = (s.winners.find(w => w.pid === me.pid) || {}).line;
+    const live = r && ["answering", "locked", "reveal"].includes(s.phase) ? r.color : null;
+    const oa = winLine ? { near: false, cells: new Set() } : MB.oneAway(me.card, me.marks, live);
+
     MB.card($("myCard"), me.card, me.marks, {
-      colors: s.colors, line: winLine,
+      colors: s.colors, line: winLine, need: oa.cells,
       onClick: (rr, cc) => { conn.send({ t: "mark", r: rr, c: cc }); if (navigator.vibrate) navigator.vibrate(30); },
       clickable: (rr, cc) => me.pendingColors.includes(me.card[rr][cc]) && !me.marks[rr][cc],
       highlight: s.phase === "answering" && r ? r.color : null,
     });
+    $("myCard").classList.toggle("near", oa.near && !oa.hot);
+    $("myCard").classList.toggle("hot", !!oa.hot);
 
     // Steal
     const st = $("steal");

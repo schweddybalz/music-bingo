@@ -55,3 +55,11 @@ input { font: inherit; }
 }
 .toast.show { display: block; animation: pop 0.3s; }
 @keyframes pop { 0% { transform: translateX(-50%) scale(0.8); } 100% { transform: translateX(-50%) scale(1); } }
+
+/* One away from winning */
+@keyframes nearGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 59, 141, 0); } 50% { box-shadow: 0 0 22px 4px rgba(255, 59, 141, 0.85); } }
+@keyframes hotGlow { 0%, 100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); transform: scale(1); } 50% { box-shadow: 0 0 30px 8px rgba(255, 214, 10, 0.95); transform: scale(1.03); } }
+.near { animation: nearGlow 2.2s ease-in-out infinite; }
+.hot { animation: hotGlow 0.6s ease-in-out infinite; }
+.cell.need { outline: 2px dashed rgba(255, 255, 255, 0.9); outline-offset: -3px; }
+.card.mini .cell.need { outline-width: 1px; outline-offset: -2px; }

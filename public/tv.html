@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Music Bingo — TV</title>
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="stylesheet" href="/style.css">
 <style>
   html, body { height: 100%; overflow: hidden; }
@@ -79,8 +82,29 @@
   .slot .tag.ch { background: var(--pink); color: #fff; }
   .slot.on { width: 40px; }
   .tok { letter-spacing: 1px; }
+  /* Settings sheet */
+  #settings .sheet { padding: 0; display: flex; flex-direction: column; max-height: 90vh; width: min(760px, 100%); overflow: hidden; }
+  .shead { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px 10px; }
+  .shead h2 { margin: 0; }
+  .stabs { display: flex; gap: 6px; padding: 0 24px 12px; border-bottom: 1px solid #2a2a3a; flex-wrap: wrap; }
+  .stabs button { border: 0; background: var(--panel2); color: var(--muted); padding: 9px 14px; border-radius: 999px; font-weight: 800; }
+  .stabs button.on { background: #fff; color: #111; }
+  .sbody { overflow-y: auto; padding: 4px 24px 24px; }
+  .sbody section { display: none; }
+  .sbody section.on { display: block; }
+  .sbody h3:first-child { margin-top: 14px; }
+  .num { width: 90px; padding: 10px; border-radius: 10px; border: 0; }
+  .hcount { text-transform: none; color: #fff; }
+  .prow { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid #2a2a3a; font-weight: 700; }
+  .prow .dim { color: var(--muted); font-weight: 600; font-size: 0.9rem; margin-left: 8px; }
+  .spk { margin-top: 8px; }
+  .spk .grp { color: var(--muted); font-size: 0.85rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; margin: 12px 0 4px; }
+  .spk .tag { background: var(--pink); color: #fff; border-radius: 6px; padding: 1px 7px; font-size: 0.75rem; font-weight: 800; margin-left: 6px; }
   /* Players */
-  #players { overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 14px; align-content: start; }
+  #players { overflow: hidden; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: var(--pgap, 14px); align-content: start; justify-content: center; min-height: 0; }
+  #players .pl { font-size: var(--pfs, 1rem); padding: var(--ppad, 12px); gap: var(--pgap2, 8px); }
+  #players .pl .nm { font-size: 1.15em; } #players .pl .ans { font-size: 1.25em; } #players .pl .st { font-size: 0.9em; }
+  main.many { grid-template-columns: 1fr 1fr; } main.lots { grid-template-columns: 0.8fr 1.2fr; }
   .pl { background: var(--panel); border-radius: 18px; padding: 12px; display: flex; flex-direction: column; gap: 8px; border: 3px solid transparent; }
   .pl.off { opacity: 0.5; }
   .pl.right { border-color: var(--ok); }
@@ -155,70 +179,104 @@
 
 <div class="modal" id="settings">
   <div class="sheet">
-    <h2>Settings <button class="btn primary small" id="closeSettings">Done</button></h2>
-    <h3>Rounds</h3>
-    <div class="row"><label>Answer timer (seconds)</label><input id="setTimer" type="number" min="10" max="300" style="width:100px;padding:10px;border-radius:10px;border:0"></div>
-    <label class="check"><input type="checkbox" id="setFair"> Fair spin — every color comes up once in each set of 5 spins</label>
-    <h3>Color count this game</h3>
-    <div class="tally" id="tally"></div>
-    <h3>Game</h3>
-    <div class="row">
-      <button class="btn small" id="newBeg">New game (Beginner)</button>
-      <button class="btn small" id="newExp">New game (Expert)</button>
-      <button class="btn small" id="newTl">New game (Timeline)</button>
+    <div class="shead">
+      <h2>Settings</h2>
+      <button class="btn primary small" id="closeSettings">Done</button>
     </div>
-    <div class="row" style="margin-top:10px"><label>Timeline: cards to win</label><input id="setTarget" type="number" min="3" max="20" style="width:80px;padding:10px;border-radius:10px;border:0">
-      <button class="btn small" id="showQr">Show join code</button>
+    <div class="stabs" id="stabs">
+      <button data-tab="game">🎲 Game</button>
+      <button data-tab="players">👥 Players</button>
+      <button data-tab="music">🎵 Music</button>
+      <button data-tab="songs">📀 Songs</button>
+      <button data-tab="lights">💡 Lights</button>
     </div>
-    <p class="note">New game deals everyone fresh cards and keeps the same players.</p>
-    <h3>Players</h3>
-    <div id="setPlayers" class="row"></div>
-    <div id="musicSec">
-      <h3>Music</h3>
-      <label class="check"><input type="radio" name="msrc" value="manual"> I'll play songs myself (host types the answer)</label>
-      <label class="check"><input type="radio" name="msrc" value="spotify"> Spotify plays a random song each spin (scores itself)</label>
-      <div id="spNotConfigured" class="note" hidden>To use Spotify, add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to the container (see README).</div>
-      <div id="spBox">
-        <div class="row" id="spConnRow"></div>
-        <div id="spPaste" hidden style="margin-top:10px">
-          <p class="note">Approve on the Spotify page that opened. If it then lands on a page that won't load (starts with <b id="spRedir"></b>), copy that page's full address and paste it here:</p>
-          <div class="row"><input type="text" id="spCode" placeholder="Paste the address here" style="flex:1;min-width:240px"><button class="btn small primary" id="spCodeGo">Connect</button></div>
+    <div class="sbody">
+
+      <section data-pane="game">
+        <h3>New game</h3>
+        <div class="row">
+          <button class="btn small" id="newBeg">Bingo · Beginner</button>
+          <button class="btn small" id="newExp">Bingo · Expert</button>
+          <button class="btn small" id="newTl">Timeline</button>
         </div>
-        <div id="spConnected">
-          <div class="row" style="margin-top:10px"><label>Play through</label>
-            <select id="spVia"><option value="ha">Home Assistant (Sonos and other speakers)</option><option value="spotify">Spotify's speaker list</option></select></div>
-          <div id="haRow">
-            <div class="row" style="margin-top:10px"><label>Speaker</label><select id="haEntity" style="min-width:260px"></select><button class="btn small" id="haLoad">↻ Load speakers</button></div>
-            <p class="note" id="haNote">Pick the Sonos speaker (or the main speaker of a Sonos group). Spotify must be added in the Sonos app.</p>
+        <p class="note">Deals everyone fresh cards and keeps the same players.</p>
+        <h3>Rounds</h3>
+        <div class="row"><label>Answer timer</label><input id="setTimer" class="num" type="number" min="10" max="300"> seconds</div>
+        <label class="check"><input type="checkbox" id="setFair"> Fair spin — every color comes up once in each set of 5 spins</label>
+        <div class="row" style="margin-top:6px"><label>Timeline: cards to win</label><input id="setTarget" class="num" type="number" min="3" max="20"></div>
+        <h3>Color count this game</h3>
+        <div class="tally" id="tally"></div>
+        <h3>Join</h3>
+        <button class="btn small" id="showQr">Show join QR code</button>
+      </section>
+
+      <section data-pane="players">
+        <h3>Players</h3>
+        <div id="setPlayers"></div>
+        <p class="note">Someone who rejoins with the same name gets their old card back.</p>
+      </section>
+
+      <section data-pane="music" id="musicSec">
+        <h3>Who plays the songs?</h3>
+        <label class="check"><input type="radio" name="msrc" value="manual"> I'll play songs myself (host types the answer)</label>
+        <label class="check"><input type="radio" name="msrc" value="spotify"> Spotify plays a random song each spin (scores itself)</label>
+        <div id="spNotConfigured" class="note" hidden>To use Spotify, add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to the container (see README).</div>
+        <div id="spBox">
+          <h3>Spotify</h3>
+          <div class="row" id="spConnRow"></div>
+          <div id="spPaste" hidden style="margin-top:10px">
+            <p class="note">Approve on the Spotify page that opened. If it then lands on a page that won't load (starts with <b id="spRedir"></b>), copy that page's full address and paste it here:</p>
+            <div class="row"><input type="text" id="spCode" placeholder="Paste the address here" style="flex:1;min-width:240px"><button class="btn small primary" id="spCodeGo">Connect</button></div>
           </div>
-          <div id="spotRow">
-          <div class="row" style="margin-top:10px"><label>Play on</label><select id="spDevice" style="min-width:220px"></select><button class="btn small" id="spDevRefresh">↻ Find speakers</button></div>
-          <p class="note">Easiest: start any song on your speaker from the Spotify or Sonos app, leave this on "Wherever Spotify is already playing", and the game takes over that speaker.</p>
+          <div id="spConnected">
+            <h3>Speakers</h3>
+            <div class="row"><label>Play through</label>
+              <select id="spVia"><option value="ha">Home Assistant (Sonos and other speakers)</option><option value="spotify">Spotify's speaker list</option></select></div>
+            <div id="haRow">
+              <div class="row" style="margin-top:10px"><button class="btn small" id="haLoad">↻ Load speakers</button><span class="note" id="haPicked"></span></div>
+              <div id="haList" class="spk"></div>
+              <p class="note" id="haNote">Check one or more speakers — several play together, in sync. Music Assistant speakers are the most reliable (they work with every Sonos, including portables).</p>
+            </div>
+            <div id="spotRow">
+              <div class="row" style="margin-top:10px"><label>Play on</label><select id="spDevice" style="min-width:220px"></select><button class="btn small" id="spDevRefresh">↻ Find speakers</button></div>
+              <p class="note">Easiest: start any song on your speaker from the Spotify or Sonos app, leave this on "Wherever Spotify is already playing", and the game takes over that speaker.</p>
+            </div>
+            <div class="row" style="margin-top:10px"><label>Start each song at</label><input type="number" id="spStart" class="num" min="0" max="120"> seconds</div>
           </div>
-          <div class="row"><label>Start each song at</label><input type="number" id="spStart" min="0" max="120" style="width:80px;padding:10px;border-radius:10px;border:0"> seconds</div>
         </div>
-      </div>
-      <div id="poolSec">
-        <h3>Song pool <span id="poolCount" style="text-transform:none;color:#fff"></span></h3>
-        <label class="check"><input type="checkbox" id="pBuiltin"><span>Built-in hits list (<span id="builtinCount"></span> well-known songs, no country)</span></label>
-        <div class="chips" id="pGenres"></div>
-        <div class="chips" id="pDecades" style="margin-top:8px"></div>
-        <h3>Your playlists</h3>
-        <div id="pImported"></div>
-        <div class="row" style="margin-top:8px"><button class="btn small" id="pLoad">+ Add one of my Spotify playlists</button><button class="btn small" id="pReset">Reset played songs</button></div>
-        <div id="pList"></div>
-        <p class="note">Spotify only lets apps read playlists you created or collaborate on. To use a Spotify-made playlist, open it in Spotify, select all songs and add them to a new playlist of your own. Years come from the album, so remasters and compilations can show the wrong year — fix it with "Change answer" and it's remembered.</p>
-      </div>
+      </section>
+
+      <section data-pane="songs">
+        <p class="note" id="poolOff" hidden>The song pool is used when Spotify plays the songs (🎵 Music tab).</p>
+        <div id="poolSec">
+          <h3>Song pool <span id="poolCount" class="hcount"></span></h3>
+          <label class="check"><input type="checkbox" id="pBuiltin"><span>Built-in hits list (<span id="builtinCount"></span> well-known songs, no country)</span></label>
+          <div class="chips" id="pGenres"></div>
+          <div class="chips" id="pDecades" style="margin-top:8px"></div>
+          <div class="row" style="margin-top:10px"><button class="btn small" id="pReset">Reset played songs</button></div>
+          <h3>Your playlists</h3>
+          <div id="pImported"></div>
+          <div class="row" style="margin-top:8px"><button class="btn small" id="pLoad">+ Add one of my Spotify playlists</button></div>
+          <div id="pList"></div>
+          <p class="note">Spotify only lets apps read playlists you created or collaborate on. Years come from the album, so remasters can show the wrong year — fix it with "Change answer" and it's remembered.</p>
+          <h3>Ripped up <span id="ripCount" class="hcount"></span></h3>
+          <div id="ripList"><p class="note">None yet. Tap 🗑 Rip it up during a round to banish a song forever.</p></div>
+        </div>
+      </section>
+
+      <section data-pane="lights">
+        <div id="lightsSec">
+          <h3>Hue lights</h3>
+          <label class="check"><input type="checkbox" id="lEnabled"> Lights on</label>
+          <label class="check"><input type="checkbox" id="lBlink"> Blink the color when the spin lands</label>
+          <label class="check"><input type="checkbox" id="lTimesup"> Flash red when time's up</label>
+          <div class="row"><button class="btn small" id="lLoad">Load rooms</button><button class="btn small" id="lTest">Test (rainbow)</button><button class="btn small" id="lRestore">Put lights back</button></div>
+          <div id="lRooms" style="margin-top:12px"></div>
+        </div>
+        <p class="note" id="lightsOff" hidden>Hue lights are off: set HA_URL and HA_TOKEN in the container to use them.</p>
+      </section>
+
     </div>
-    <div id="lightsSec">
-      <h3>Hue lights</h3>
-      <label class="check"><input type="checkbox" id="lEnabled"> Lights on</label>
-      <label class="check"><input type="checkbox" id="lBlink"> Blink the color when the spin lands</label>
-      <label class="check"><input type="checkbox" id="lTimesup"> Flash red when time's up</label>
-      <div class="row"><button class="btn small" id="lLoad">Load rooms</button><button class="btn small" id="lTest">Test (rainbow)</button><button class="btn small" id="lRestore">Put lights back</button></div>
-      <div id="lRooms" style="margin-top:12px"></div>
-    </div>
-    <p class="note" id="lightsOff" hidden>Hue lights are off: set HA_URL and HA_TOKEN in the container to use them.</p>
   </div>
 </div>
 
@@ -341,6 +399,7 @@
     const mc = () => { if (!(spot && t.hasSong)) return null; const g = document.createElement("div"); g.className = "mctl";
       g.append(btn("⏸", "", () => conn.send({ t: "musicPause" })), btn("▶", "", () => conn.send({ t: "musicResume" })), btn("⟲ Restart", "", () => conn.send({ t: "musicReplay" })));
       if (["placing", "challenge"].includes(s.phase)) g.append(btn("⏭ New song", "", () => conn.send({ t: "musicSkip" })));
+      g.append(ripBtn());
       return g; };
     const status = txt => { const st = document.createElement("span"); st.className = "status"; st.textContent = txt; return st; };
     if (s.phase === "ready") box.append(btn(spot ? "▶ Play song" : "Song is playing — go!", "pink", () => conn.send({ t: "tlPlay" })));
@@ -376,7 +435,9 @@
     const winners = new Set(s.winners.map(w => w.pid));
     s.players.forEach(p => {
       const el = document.createElement("div");
-      el.className = "pl" + (p.connected ? "" : " off") + (winners.has(p.pid) ? " winner" : p.pid === s.tl.turnPid ? " right" : "");
+      const n9 = !winners.has(p.pid) && (p.timeline || []).length === s.target - 1;   // one card from winning
+      const tlHot = n9 && p.pid === s.tl.turnPid && ["placing", "challenge", "judge"].includes(s.phase);
+      el.className = "pl" + (p.connected ? "" : " off") + (winners.has(p.pid) ? " winner" : p.pid === s.tl.turnPid ? " right" : "") + (tlHot ? " hot" : n9 ? " near" : "");
       const n = (p.timeline || []).length;
       el.innerHTML = `<div class="top"><span class="nm">${winners.has(p.pid) ? "🏆 " : p.pid === s.tl.turnPid ? "▶ " : ""}${MB.esc(p.name)}</span><span class="st">${p.connected ? "" : "away"}</span></div>
         <div class="ans"><span>🃏 ${n} / ${s.target}</span><span class="tok">${"🪙".repeat(p.tokens || 0) || "no tokens"}</span></div>
@@ -389,6 +450,7 @@
       }
       box.append(el);
     });
+      requestAnimationFrame(fitPlayers);
   }
 
   function joinUrl() { return location.origin + "/"; }
@@ -485,6 +547,7 @@
     g.append(btn("⏸", "", () => conn.send({ t: "musicPause" })), btn("▶", "", () => conn.send({ t: "musicResume" })),
              btn("⟲ Restart", "", () => conn.send({ t: "musicReplay" })));
     if (["spinning", "answering", "locked"].includes(s.phase)) g.append(btn("⏭ New song", "", () => conn.send({ t: "musicSkip" })));
+    g.append(ripBtn());
     return g;
   }
   function renderControls(s) {
@@ -514,10 +577,19 @@
       box.append(btn("Change answer", "", () => { editingTruth = 0; box.dataset.phase = ""; box.innerHTML = ""; truthDraft = {}; box.append(truthForm(S)); editingTruth = S.roundNo; }), ...nextButtons(s));
     } else if (s.phase === "over") {
       box.append(btn("New game: Beginner", "primary", () => conn.send({ t: "newgame", mode: "beginner", gameType: "bingo" })),
-                 btn("New game: Expert", "pink", () => conn.send({ t: "newgame", mode: "expert", gameType: "bingo" })));
+                 btn("New game: Expert", "pink", () => conn.send({ t: "newgame", mode: "expert", gameType: "bingo" })),
+                 btn("New game: Timeline", "", () => conn.send({ t: "newgame", gameType: "timeline" })));
     }
   }
 
+  // Rip it up: two taps so it can't happen by accident
+  function ripBtn() {
+    const b = btn("🗑 Rip it up", "", () => {
+      if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "🗑 Tap again to rip"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "🗑 Rip it up"; }, 3000); return; }
+      conn.send({ t: "ripIt" });
+    });
+    return b;
+  }
   function nextButtons(s) {
     const waiting = s.players.filter(p => p.connected && (p.pendingMark || p.pendingSteal));
     if (!waiting.length) return [btn("Next round", "pink", () => conn.send({ t: "next" }))];
@@ -552,6 +624,33 @@
     return wrap;
   }
 
+  // Shrink player tiles so everyone fits on screen without scrolling
+  function fitPlayers() {
+    const box = $("players"); if (box.hidden) return;
+    const tiles = [...box.children], n = tiles.length; if (!n) return;
+    const main = $("main");
+    main.classList.toggle("many", n > 6 && n <= 12); main.classList.toggle("lots", n > 12);
+    const W = box.clientWidth, H = box.clientHeight;
+    const timeline = S && S.type === "timeline";
+    let best = { size: 0, cols: 1 };
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols), gap = Math.max(6, Math.min(14, W / cols / 14));
+      const w = (W - gap * (cols - 1)) / cols;
+      // tile height ~ card (square) + name/answer lines; timeline tiles have no card
+      const h = timeline ? w * 0.55 : w + Math.max(46, w * 0.36);
+      const fitH = (H - gap * (rows - 1)) / rows;
+      const size = h <= fitH ? w : w * (fitH / h);
+      if (size > best.size) best = { size, cols, gap };
+    }
+    const w = Math.min(best.size, 340);
+    box.style.gridTemplateColumns = `repeat(${best.cols}, ${Math.floor(w)}px)`;
+    box.style.setProperty("--pgap", best.gap + "px");
+    const scale = Math.max(0.55, Math.min(1, w / 210));
+    box.style.setProperty("--pfs", scale + "rem");
+    box.style.setProperty("--ppad", Math.round(12 * scale) + "px");
+    box.style.setProperty("--pgap2", Math.round(8 * scale) + "px");
+  }
+  window.addEventListener("resize", () => requestAnimationFrame(fitPlayers));
   function renderPlayers(s) {
     const box = $("players"); box.innerHTML = "";
     const winners = new Map(s.winners.map(w => [w.pid, w.line]));
@@ -559,7 +658,10 @@
     s.players.forEach(p => {
       const el = document.createElement("div");
       const revealed = ["reveal", "over"].includes(s.phase) && cat;
-      el.className = "pl" + (p.connected ? "" : " off") + (winners.has(p.pid) ? " winner" : revealed ? (p.correct ? " right" : " wrong") : "");
+      // pulse when one square from bingo; fast if that square is the color being played now
+      const live = s.round && ["answering", "locked", "reveal"].includes(s.phase) ? s.round.color : null;
+      const oa = winners.has(p.pid) ? { near: false } : MB.oneAway(p.card, p.marks, live);
+      el.className = "pl" + (p.connected ? "" : " off") + (winners.has(p.pid) ? " winner" : revealed ? (p.correct ? " right" : " wrong") : "") + (oa.hot ? " hot" : oa.near ? " near" : "");
       const top = document.createElement("div"); top.className = "top";
       const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = (winners.has(p.pid) ? "🏆 " : "") + p.name;
       const st = document.createElement("span"); st.className = "st";
@@ -569,7 +671,7 @@
       else if (!p.connected) st.textContent = "away";
       top.append(nm, st);
       const card = document.createElement("div");
-      MB.card(card, p.card, p.marks, { colors: s.colors, mini: true, line: winners.get(p.pid), highlight: p.pendingColors && p.pendingColors.length === 1 ? p.pendingColors[0] : null });
+      MB.card(card, p.card, p.marks, { colors: s.colors, mini: true, line: winners.get(p.pid), need: oa.cells, highlight: p.pendingColors && p.pendingColors.length === 1 ? p.pendingColors[0] : null });
       el.append(top, card);
       if (cat && ["locked", "reveal", "over"].includes(s.phase)) {
         const a = document.createElement("div"); a.className = "ans";
@@ -584,12 +686,24 @@
       }
       box.append(el);
     });
+      requestAnimationFrame(fitPlayers);
   }
 
   /* --------- Settings --------- */
   document.querySelectorAll("#modes button").forEach(b => b.onclick = () => conn.send({ t: "mode", mode: b.dataset.m }));
-  $("gear").onclick = () => { $("settings").classList.add("open"); renderSettings(S); };
-  $("closeSettings").onclick = () => $("settings").classList.remove("open");
+  let setTab = (() => { try { return localStorage.getItem("mbSetTab") || "game"; } catch (e) { return "game"; } })();
+  function showTab(t) {
+    setTab = t; try { localStorage.setItem("mbSetTab", t); } catch (e) {}
+    document.querySelectorAll("#stabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+    document.querySelectorAll(".sbody section").forEach(x => x.classList.toggle("on", x.dataset.pane === t));
+    if (t === "lights" && S && S.lightsConfigured && !$("lRooms").children.length) $("lLoad").click();
+  }
+  document.querySelectorAll("#stabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+  const closeSettings = () => $("settings").classList.remove("open");
+  $("gear").onclick = () => { $("settings").classList.add("open"); showTab(setTab); renderSettings(S); };
+  $("closeSettings").onclick = closeSettings;
+  $("settings").addEventListener("click", e => { if (e.target.id === "settings") closeSettings(); });   // tap outside
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && $("settings").classList.contains("open")) closeSettings(); });
   $("setTimer").onchange = e => conn.send({ t: "settings", timer: Number(e.target.value) });
   $("setFair").onchange = e => conn.send({ t: "settings", fair: e.target.checked });
   $("newBeg").onclick = () => { conn.send({ t: "newgame", mode: "beginner", gameType: "bingo" }); $("settings").classList.remove("open"); };
@@ -609,8 +723,17 @@
     if (document.activeElement !== $("setTarget")) $("setTarget").value = s.target;
     $("tally").innerHTML = Object.entries(s.tally).map(([k, n]) => `<div style="background:${s.colors[k].hex}">${k} ${n}</div>`).join("");
     const sp = $("setPlayers"); sp.innerHTML = "";
-    s.players.forEach(p => { const b = btn("Remove " + p.name, "small", () => conn.send({ t: "kick", pid: p.pid })); sp.append(b); });
-    if (!s.players.length) sp.innerHTML = '<span class="note">No players yet</span>';
+    s.players.forEach(p => {
+      const row = document.createElement("div"); row.className = "prow";
+      const n = document.createElement("span"); n.textContent = p.name;
+      const st = document.createElement("span"); st.className = "dim"; st.textContent = p.connected ? "● connected" : "away"; n.append(st);
+      const b = btn("Remove", "small", () => {
+        if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Remove"; }, 3000); return; }
+        conn.send({ t: "kick", pid: p.pid });
+      });
+      row.append(n, b); sp.append(row);
+    });
+    if (!s.players.length) sp.innerHTML = '<p class="note">No players yet — they join by scanning the QR code.</p>';
     $("lightsSec").hidden = !s.lightsConfigured; $("lightsOff").hidden = s.lightsConfigured;
     if (s.lights) { $("lEnabled").checked = s.lights.enabled; $("lBlink").checked = s.lights.blink; $("lTimesup").checked = s.lights.timesup; }
     renderMusic(s);
@@ -629,13 +752,38 @@
   let devicesAsked = false, haAsked = false;
   $("spVia").onchange = e => msend({ player: e.target.value });
   $("haLoad").onclick = () => conn.send({ t: "haPlayers" });
-  $("haEntity").onchange = e => { const o = e.target.selectedOptions[0]; msend({ haEntity: o.value, haName: o.dataset.name || "" }); };
+  let haPlayers = [];
+  const curEnts = () => (S.music.haEntities && S.music.haEntities.length) ? S.music.haEntities : (S.music.haEntity ? [S.music.haEntity] : []);
   function renderHaPlayers(m) {
-    if (m.error) { toast(m.error); return; }
-    const cur = S.music.haEntity;
-    $("haEntity").innerHTML = '<option value="">— pick a speaker —</option>' + m.players.map(p =>
-      `<option value="${MB.esc(p.id)}" data-name="${MB.esc(p.name)}" ${p.id === cur ? "selected" : ""}>${MB.esc(p.name)} (${MB.esc(p.id)})</option>`).join("");
+    if (m) { if (m.error) { toast(m.error); return; } haPlayers = m.players; }
+    const box = $("haList"); box.innerHTML = "";
+    const cur = curEnts();
+    const grp = (label, list) => {
+      if (!list.length) return;
+      const h = document.createElement("div"); h.className = "grp"; h.textContent = label; box.append(h);
+      list.forEach(p => {
+        const lab = document.createElement("label"); lab.className = "check";
+        const cb = document.createElement("input"); cb.type = "checkbox"; cb.checked = cur.includes(p.id);
+        cb.onchange = () => {
+          let next = curEnts().filter(x => x !== p.id);
+          // can't mix Music Assistant and direct Sonos speakers in one group
+          if (cb.checked) next = next.filter(x => (haPlayers.find(q => q.id === x) || {}).ma === p.ma).concat(p.id);
+          const names = next.map(x => (haPlayers.find(q => q.id === x) || {}).name || x);
+          S.music.haEntities = next;
+          msend({ haEntities: next, haEntity: next[0] || "", haName: names.join(" + "), haMA: !!(next[0] && (haPlayers.find(q => q.id === next[0]) || {}).ma) });
+          renderHaPlayers();
+        };
+        lab.append(cb, document.createTextNode(" " + p.name));
+        if (cur[0] === p.id && cur.length > 1) { const t = document.createElement("span"); t.className = "tag"; t.textContent = "main"; lab.append(t); }
+        box.append(lab);
+      });
+    };
+    grp("Music Assistant (recommended)", haPlayers.filter(p => p.ma));
+    grp("Sonos direct", haPlayers.filter(p => !p.ma));
+    if (!haPlayers.length) box.innerHTML = '<p class="note">Tap Load speakers.</p>';
+    $("haPicked").textContent = cur.length ? "Playing on: " + (S.music.haName || cur.join(" + ")) : "No speaker picked";
   }
+
 
   function renderMusic(s) {
     const m = s.music; if (!m) return;
@@ -643,7 +791,7 @@
     const sp = m.source === "spotify";
     $("spNotConfigured").hidden = !sp || m.configured;
     $("spBox").hidden = !sp || !m.configured;
-    $("poolSec").hidden = !sp;
+    $("poolSec").hidden = !sp; $("poolOff").hidden = sp;
     const row = $("spConnRow"); row.innerHTML = "";
     if (m.connected) {
       row.append(Object.assign(document.createElement("span"), { textContent: "✅ Spotify connected", style: "font-weight:800" }), btn("Disconnect", "small", () => conn.send({ t: "spotifyDisconnect" })));
@@ -658,7 +806,7 @@
     $("haRow").hidden = !ha; $("spotRow").hidden = ha;
     if (ha && !m.haConfigured) $("haNote").textContent = "Add HA_URL and HA_TOKEN to docker-compose.yml, then rebuild.";
     if (ha && m.haConfigured && !haAsked) { haAsked = true; conn.send({ t: "haPlayers" }); }
-    if (!$("haEntity").options.length && m.haEntity) $("haEntity").innerHTML = `<option value="${MB.esc(m.haEntity)}" selected>${MB.esc(m.haName || m.haEntity)}</option>`;
+    $("haPicked").textContent = curEnts().length ? "Playing on: " + (m.haName || curEnts().join(" + ")) : "No speaker picked";
     const sel = $("spDevice");
     if (!sel.options.length || sel.dataset.saved !== m.deviceId) {
       sel.dataset.saved = m.deviceId;
@@ -670,7 +818,15 @@
     const gBox = $("pGenres"); gBox.innerHTML = "";
     Object.entries(m.genreNames).forEach(([k, label]) => gBox.append(chip(label, m.genres.includes(k), on => msend({ genres: on ? [...new Set([...m.genres, k])] : m.genres.filter(x => x !== k) }), !m.builtin)));
     const dBox = $("pDecades"); dBox.innerHTML = "";
-    m.decadeList.forEach(d => dBox.append(chip(String(d).slice(2) + "s", m.decades.includes(d), on => msend({ decades: on ? [...new Set([...m.decades, d])] : m.decades.filter(x => x !== d) }))));
+    m.decadeList.forEach(d => dBox.append(chip(d === 1950 ? "50s & earlier" : String(d).slice(2) + "s", m.decades.includes(d), on => msend({ decades: on ? [...new Set([...m.decades, d])] : m.decades.filter(x => x !== d) }))));
+    $("ripCount").textContent = m.ripped && m.ripped.length ? `— ${m.ripped.length}` : "";
+    const rl = $("ripList");
+    if (m.ripped && m.ripped.length) {
+      rl.innerHTML = "";
+      m.ripped.forEach(r => { const row = document.createElement("div"); row.className = "plrow";
+        const n = document.createElement("span"); n.textContent = `${r.title} — ${r.artist} (${r.year})`;
+        row.append(n, btn("Restore", "small", () => conn.send({ t: "unrip", key: r.key }))); rl.append(row); });
+    } else rl.innerHTML = '<p class="note">None yet. Tap 🗑 Rip it up during a round to banish a song forever.</p>';
     const imp = $("pImported"); imp.innerHTML = "";
     if (!m.imported.length) imp.innerHTML = '<p class="note">None added yet.</p>';
     m.imported.forEach(p => {

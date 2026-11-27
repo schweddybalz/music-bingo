@@ -24,8 +24,8 @@ const spotify = require("./spotify")({
   clientSecret: process.env.SPOTIFY_CLIENT_SECRET || "",
   redirectUri: process.env.SPOTIFY_REDIRECT_URI || `http://127.0.0.1:${PORT}/spotify/callback`,
 });
-const GENRES = { pop: "Pop", rock: "Rock", hiphop: "Hip-Hop", rnb: "R&B / Soul", dance: "Dance / Disco", alt: "Alternative" };
-const DECADES = [1960, 1970, 1980, 1990, 2000, 2010, 2020];
+const GENRES = { pop: "Pop", rock: "Rock", hiphop: "Hip-Hop", rnb: "R&B / Soul", dance: "Dance / Disco", alt: "Alternative", poppunk: "Pop Punk / Emo" };
+const DECADES = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];   // 1950 = "50s & earlier"
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), "utf8")); } catch { return d; } };
 const writeJSON = (f, v) => fs.writeFile(path.join(DATA_DIR, f), JSON.stringify(v), () => {});
 const songKey = s => norm(s.artist) + "|" + norm(s.title);
@@ -35,17 +35,19 @@ const BUILTIN = fs.readFileSync(path.join(__dirname, "songs.txt"), "utf8").split
 let playlists = readJSON("playlists.json", {});   // id -> {name, tracks:[...]}
 let played = new Set(readJSON("played.json", []));
 let yearFix = readJSON("yearfix.json", {});        // songKey -> corrected year
+let ripped = readJSON("ripped.json", []);          // songs the host ripped up: [{key,title,artist,year}]
+const rippedKeys = () => new Set(ripped.map(r => r.key));
 const songYear = s => yearFix[songKey(s)] || s.year;
 
 function songPool() {
   const m = game.settings.music, out = [];
-  const decOk = y => m.decades.includes(Math.floor(y / 10) * 10) || (y < 1960 && m.decades.includes(1960)) || (y >= 2030 && m.decades.includes(2020));
+  const decOk = y => m.decades.includes(y < 1960 ? 1950 : y >= 2020 ? 2020 : Math.floor(y / 10) * 10);
   if (m.builtin) for (const s of BUILTIN) if (m.genres.includes(s.genre) && decOk(songYear(s))) out.push(s);
   for (const id of m.playlists) {
     const pl = playlists[id]; if (!pl) continue;
     for (const t of pl.tracks) if (t.year && decOk(songYear(t))) out.push(Object.assign({ src: "playlist", playlist: pl.name, solo: t.solo === "g" ? "group" : null }, t, { solo: t.solo === "g" ? "group" : null }));
   }
-  const seen = new Set();
+  const seen = rippedKeys();   // ripped-up songs never come back
   return out.filter(s => { const k = songKey(s); if (seen.has(k)) return false; seen.add(k); return true; });
 }
 function pickSong() {
@@ -64,16 +66,31 @@ async function haApi(p, body) {
   if (!res.ok) throw new Error("Home Assistant " + res.status + " " + (await res.text()).slice(0, 120));
   return (res.headers.get("content-type") || "").includes("json") ? res.json() : res.text();
 }
+async function haState(entity) {
+  const res = await fetch(`${HA_URL}/api/states/${entity}`, { headers: { Authorization: "Bearer " + HA_TOKEN } });
+  return res.ok ? res.json() : null;
+}
 const viaHA = () => game.settings.music.player === "ha";
+// Picked speakers; the first one is the "main" speaker that the others join
+const haEnts = () => { const m = game.settings.music; return (m.haEntities && m.haEntities.length) ? m.haEntities : (m.haEntity ? [m.haEntity] : []); };
+let lastJoin = "";
+async function haGroup() {
+  const ents = haEnts();
+  if (ents.length < 2) { lastJoin = ""; return; }
+  const key = ents.join(",");
+  if (key === lastJoin) return;
+  await haApi("/api/services/media_player/join", { entity_id: ents[0], group_members: ents.slice(1) });
+  lastJoin = key;
+}
 async function haPlayer(service, extra = {}) {
-  const ent = game.settings.music.haEntity;
-  if (!ent) throw new Error("Pick a Home Assistant speaker in Settings → Music");
+  const ent = haEnts()[0];
+  if (!ent) throw new Error("Pick a speaker in Settings → Music");
   return haApi(`/api/services/media_player/${service}`, Object.assign({ entity_id: ent }, extra));
 }
 const musicOn = () => game.settings.music.source === "spotify" && spotify.configured() && spotify.connected();
 const device = () => ({ id: game.settings.music.deviceId, name: game.settings.music.deviceName });
 let playToken = 0;
-async function playSong(song) {
+async function playSong(song, retry = 0) {
   const my = ++playToken;
   try {
     const uri = await spotify.findUri(song);
@@ -82,7 +99,29 @@ async function playSong(song) {
     const startSec = game.settings.music.startSec || 0;
     if (viaHA()) {
       const trackId = uri.split(":").pop();
-      await haPlayer("play_media", { media_content_id: `https://open.spotify.com/track/${trackId}`, media_content_type: "music", enqueue: "replace" });
+      const url = `https://open.spotify.com/track/${trackId}`;
+      if (!haEnts().length) throw new Error("Pick a speaker in Settings → Music");
+      await haGroup().catch(e => toTV({ t: "toast", msg: "Couldn't group the speakers: " + e.message }));
+      if (game.settings.music.haMA)   // Music Assistant streams it to the speaker itself (works with Sonos)
+        await haApi("/api/services/music_assistant/play_media", { entity_id: haEnts()[0], media_id: url, media_type: "track", enqueue: "replace" });
+      else {
+        // Sonos sometimes swaps the queue but keeps playing the old track — stop and clear first
+        await haPlayer("media_stop").catch(() => {});
+        await haPlayer("clear_playlist").catch(() => {});
+        if (my !== playToken) return;
+        await haPlayer("play_media", { media_content_id: url, media_content_type: "music", enqueue: "replace" });
+        await new Promise(r => setTimeout(r, 800));
+        if (my === playToken) await haPlayer("media_play").catch(() => {});
+      }
+      // Double-check the speaker is really playing the new song; if it's stuck on the old one, send it again
+      if (!retry) setTimeout(async () => {
+        if (my !== playToken) return;
+        try {
+          const st = await haState(haEnts()[0]);
+          const now = st && st.attributes && st.attributes.media_title;
+          if (now && !fuzzy(now, song.title)) { console.log(`speaker still on "${now}" — resending "${song.title}"`); playSong(song, 1); }
+        } catch (e) {}
+      }, 4000);
       if (startSec) { await new Promise(r => setTimeout(r, 1500)); if (my === playToken) await haPlayer("media_seek", { seek_position: startSec }).catch(() => {}); }
     } else await spotify.play(device(), uri, startSec * 1000);
   } catch (e) {
@@ -189,9 +228,12 @@ function mergeSettings(saved = {}) {
   const d = {
     timer: 60, fair: false,
     lights: { enabled: true, blink: true, timesup: true, rooms: [], pick: {} },
-    music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt"], decades: [1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haName: "" },
+    music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt", "poppunk"], decades: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haEntities: [], haName: "" },
   };
-  return Object.assign({}, d, saved, { lights: Object.assign({}, d.lights, saved.lights), music: Object.assign({}, d.music, saved.music) });
+  const music = Object.assign({}, d.music, saved.music);
+  // one-time upgrade for saved settings: switch on the new genre and decade
+  if (!music.v2) { if (!music.genres.includes("poppunk")) music.genres.push("poppunk"); if (!music.decades.includes(1950) && music.decades.includes(1960)) music.decades.unshift(1950); music.v2 = true; }
+  return Object.assign({}, d, saved, { lights: Object.assign({}, d.lights, saved.lights), music });
 }
 function freshGame(mode = "beginner", keep = {}) {
   return {
@@ -270,6 +312,7 @@ function tvView() {
     poolSize: pool.length, unplayed: pool.filter(s => !played.has(songKey(s))).length,
     genreNames: GENRES, decadeList: DECADES, builtinCount: BUILTIN.length,
     imported: Object.entries(playlists).map(([pid, p]) => ({ id: pid, name: p.name, count: p.tracks.length })),
+    ripped,
   });
   return v;
 }
@@ -469,6 +512,11 @@ function joinPlayer(name, pid) {
   name = String(name || "").trim().slice(0, 20);
   if (pid && game.players[pid]) return game.players[pid];
   if (!name) return null;
+  // Same name as someone who dropped off? Give them their old card back instead of a duplicate.
+  const same = Object.values(game.players).filter(p => p.name.toLowerCase() === name.toLowerCase());
+  const back = same.find(p => !p.connected);
+  if (back) return back;
+  if (same.length) { let n = 2; while (Object.values(game.players).some(p => p.name.toLowerCase() === `${name} ${n}`.toLowerCase())) n++; name = `${name} ${n}`; }
   const p = { pid: id(), name, connected: true, card: makeCard(), marks: emptyMarks() };
   game.players[p.pid] = p;
   if (game.type === "timeline") tlSetup(p);
@@ -773,7 +821,8 @@ wss.on("connection", ws => {
         break;
       case "musicSettings": {
         const mm = game.settings.music;
-        for (const k of ["source", "builtin", "genres", "decades", "playlists", "deviceId", "deviceName", "startSec", "player", "haEntity", "haName"]) if (k in m) mm[k] = m[k];
+        for (const k of ["source", "builtin", "genres", "decades", "playlists", "deviceId", "deviceName", "startSec", "player", "haEntity", "haEntities", "haName", "haMA"]) if (k in m) mm[k] = m[k];
+        if ("haEntities" in m) lastJoin = "";
         broadcast(); break;
       }
       case "spotifyAuthUrl":
@@ -807,12 +856,23 @@ wss.on("connection", ws => {
         delete playlists[m.id]; writeJSON("playlists.json", playlists);
         game.settings.music.playlists = game.settings.music.playlists.filter(x => x !== m.id);
         broadcast(); break;
+      case "ripIt": {   // host rips up the current song: never play it again
+        const song = game.type === "timeline" ? (game.tl && game.tl.song) : (game.round && game.round.song);
+        if (!song) { send(ws, { t: "toast", msg: "No song to rip up" }); break; }
+        const key = songKey(song);
+        if (!ripped.some(r => r.key === key)) { ripped.push({ key, title: song.title, artist: song.artist, year: song.year }); writeJSON("ripped.json", ripped); }
+        toTV({ t: "toast", msg: `🗑 Ripped up: ${song.title} — it won't come back` });
+        broadcast(); break;
+      }
+      case "unrip": ripped = ripped.filter(r => r.key !== m.key); writeJSON("ripped.json", ripped); broadcast(); break;
       case "resetPlayed": played = new Set(); writeJSON("played.json", []); send(ws, { t: "toast", msg: "Played list cleared" }); broadcast(); break;
       case "musicPause": if (musicOn()) (viaHA() ? haPlayer("media_pause") : spotify.pause(device())).catch(e => send(ws, { t: "toast", msg: e.message })); break;
       case "musicResume": if (musicOn()) (viaHA() ? haPlayer("media_play") : spotify.resume(device())).catch(e => send(ws, { t: "toast", msg: e.message })); break;
       case "haPlayers":
         try {
-          const t = `{% set ns = namespace(out=[]) %}{% for s in states.media_player %}{% set ns.out = ns.out + [{'id': s.entity_id, 'name': s.attributes.friendly_name or s.entity_id, 'state': s.state}] %}{% endfor %}{{ ns.out | sort(attribute='name') | tojson }}`;
+          // Only real Sonos speakers (falls back to everything except Plex if there's no Sonos integration)
+          // Music Assistant players (recommended) + real Sonos speakers; offline ones hidden
+          const t = `{% set ns = namespace(out=[]) %}{% set ma = integration_entities('music_assistant') | select('match','media_player\\.') | list %}{% for e in ma %}{% if states(e) not in ['unavailable','unknown'] %}{% set ns.out = ns.out + [{'id': e, 'name': state_attr(e,'friendly_name') or e, 'ma': true}] %}{% endif %}{% endfor %}{% for e in integration_entities('sonos') | select('match','media_player\\.') %}{% if states(e) not in ['unavailable','unknown'] %}{% set ns.out = ns.out + [{'id': e, 'name': state_attr(e,'friendly_name') or e, 'ma': false}] %}{% endif %}{% endfor %}{{ ns.out | tojson }}`;
           send(ws, { t: "haPlayers", players: JSON.parse(await haApi("/api/template", { template: t })) });
         } catch (e) { send(ws, { t: "haPlayers", error: e.message }); }
         break;

@@ -19,6 +19,18 @@ const MB = {
   syncClock(s) { MB.offset = s.serverNow - Date.now(); },
   now() { return Date.now() + MB.offset; },
 
+  // Lines with 4 of 5 marked. Returns {near, hot, cells}: hot = a missing square matches the color in play
+  oneAway(card, marks, color) {
+    const L = [];
+    for (let i = 0; i < 5; i++) { L.push([0, 1, 2, 3, 4].map(j => [i, j])); L.push([0, 1, 2, 3, 4].map(j => [j, i])); }
+    L.push([0, 1, 2, 3, 4].map(i => [i, i])); L.push([0, 1, 2, 3, 4].map(i => [i, 4 - i]));
+    const cells = new Set(); let hot = false;
+    for (const l of L) {
+      const open = l.filter(([r, c]) => !marks[r][c]);
+      if (open.length === 1) { const [r, c] = open[0]; cells.add(r + "," + c); if (color && card[r][c] === color) hot = true; }
+    }
+    return { near: cells.size > 0, hot, cells };
+  },
   // Draw a bingo card. opts: {colors, mini, clickable(r,c)->bool, onClick(r,c), lastMark, highlight: color, line}
   card(el, card, marks, opts) {
     el.innerHTML = "";
@@ -30,6 +42,7 @@ const MB = {
       d.style.setProperty("--c", opts.colors[k].hex);
       if (marks[r][c]) d.classList.add("marked");
       if (lineSet.has(r + "," + c)) d.classList.add("win");
+      if (opts.need && opts.need.has(r + "," + c) && !marks[r][c]) d.classList.add("need");
       if (opts.highlight && k === opts.highlight && !marks[r][c]) d.classList.add("hl");
       const can = opts.clickable && opts.clickable(r, c);
       if (opts.onClick) { d.disabled = !can; if (can) { d.classList.add("can"); d.onclick = () => opts.onClick(r, c); } }
