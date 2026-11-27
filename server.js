@@ -226,7 +226,7 @@ function judge(cat, ans, truth) {
 /* ---------------- State ---------------- */
 function mergeSettings(saved = {}) {
   const d = {
-    timer: 60, fair: false,
+    timer: 60, fair: false, allowBuy: false,
     lights: { enabled: true, blink: true, timesup: true, rooms: [], pick: {} },
     music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt", "poppunk"], decades: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haEntities: [], haName: "" },
   };
@@ -239,6 +239,7 @@ function freshGame(mode = "beginner", keep = {}) {
   return {
     id: id(), mode, phase: "lobby", // lobby | ready | spinning | answering | locked | reveal | over
     type: keep.type || "bingo",     // bingo | timeline
+    teamMode: !!keep.teamMode, teamCount: keep.teamCount || 2, teams: null,
     target: 10, turn: 0, tl: null,
     players: keep.players || {},
     round: null, roundNo: 0, winners: [],
@@ -278,14 +279,14 @@ function playerPublic(p, reveal) {
     exact: reveal ? !!p.exact : undefined,
     pendingMark: !!(p.pendingMarks && p.pendingMarks.length), pendingColors: (p.pendingMarks || []).map(x => x.color),
     pendingSteal: !!p.pendingSteal,
-    timeline: p.timeline, tokens: p.tokens,
+    timeline: p.timeline, tokens: p.tokens, team: p.team || null, host: !!p.host,
   };
 }
 function baseView(reveal) {
   const c = cat();
   return {
     phase: game.phase, mode: game.mode, roundNo: game.roundNo, winners: game.winners,
-    tally: game.tally, settings: { timer: game.settings.timer, fair: game.settings.fair },
+    tally: game.tally, settings: { timer: game.settings.timer, fair: game.settings.fair, allowBuy: !!game.settings.allowBuy },
     round: game.round ? {
       color: game.round.color, hex: COLORS[game.round.color].hex, category: c,
       endsAt: game.round.endsAt, spinStart: game.round.spinStart,
@@ -295,7 +296,7 @@ function baseView(reveal) {
     } : null,
     colors: COLORS, categories: CATEGORIES,
     type: game.type, target: game.target,
-    tl: tlView(),
+    tl: tlView(), teamMode: teamMode(), teamCount: game.teamCount || 2, teams: teamsView(),
     serverNow: Date.now(),
   };
 }
@@ -306,6 +307,7 @@ function tvView() {
   v.lightsConfigured = !!(HA_URL && HA_TOKEN);
   v.lights = game.settings.lights;
   v.pinRequired = !!HOST_PIN;
+  v.nextTeamMode = game.nextTeamMode ?? !!game.teamMode; v.nextTeamCount = game.nextTeamCount || game.teamCount || 2;
   const pool = songPool();
   v.music = Object.assign({}, game.settings.music, {
     configured: spotify.configured(), connected: spotify.connected(), redirectUri: spotify.redirectUri, haConfigured: !!(HA_URL && HA_TOKEN),
@@ -321,6 +323,9 @@ function phoneView(pid) {
   const v = baseView(reveal);
   const me = game.players[pid];
   v.me = me ? Object.assign(playerPublic(me, true), { answer: me.answer }) : null;
+  if (me && me.host) v.hostInfo = { musicOn: musicOn(), joinUrl: PUBLIC_URL || null,
+    answers: game.round && ["locked", "reveal"].includes(game.phase) ? Object.values(game.players).map(p => ({ pid: p.pid, name: p.name, answer: p.answer, correct: !!p.correct })) : null,
+    truth: game.round && ["reveal", "over"].includes(game.phase) ? game.round.truth : null };
   v.players = Object.values(game.players).map(p => playerPublic(p, reveal));
   return v;
 }
@@ -498,13 +503,18 @@ function nextRound(force) {
   broadcast();
 }
 
-function newGame(mode, type) {
+function newGame(mode, type, opts = {}) {
   clearRoundTimer(); clearTlTimer();
   type = type || game.type;
+  const teamOn = "teams" in opts ? !!opts.teams : !!game.teamMode;
+  const teamCount = Math.max(2, Math.min(4, Number(opts.teamCount || game.teamCount || 2)));
   const players = {};
-  for (const p of Object.values(game.players)) players[p.pid] = { pid: p.pid, name: p.name, connected: p.connected, card: makeCard(), marks: emptyMarks() };
-  game = freshGame(mode || game.mode, { players, settings: game.settings, type });
-  if (type === "timeline") for (const p of Object.values(game.players)) tlSetup(p);
+  for (const p of Object.values(game.players)) players[p.pid] = { pid: p.pid, name: p.name, connected: p.connected, host: p.host, team: p.team, card: makeCard(), marks: emptyMarks() };
+  game = freshGame(mode || game.mode, { players, settings: game.settings, type, teamMode: teamOn, teamCount });
+  if (type === "timeline") {
+    if (teamOn) { const old = Object.values(players).map(p => p.team); makeTeams(teamCount); Object.values(game.players).forEach((p, i) => { if (old[i] && game.teams[old[i]]) p.team = old[i]; }); balanceTeams(false); }
+    else for (const p of Object.values(game.players)) tlSetup(p);
+  }
   broadcast();
 }
 
@@ -519,52 +529,84 @@ function joinPlayer(name, pid) {
   if (same.length) { let n = 2; while (Object.values(game.players).some(p => p.name.toLowerCase() === `${name} ${n}`.toLowerCase())) n++; name = `${name} ${n}`; }
   const p = { pid: id(), name, connected: true, card: makeCard(), marks: emptyMarks() };
   game.players[p.pid] = p;
-  if (game.type === "timeline") tlSetup(p);
+  if (game.type === "timeline") { if (teamMode()) balanceTeams(false); else tlSetup(p); }
   return p;
 }
 
 /* ---------------- Timeline game (classic Hitster) ---------------- */
+// A "unit" owns a timeline + tokens: each player, or each team when teams are on.
 const TL_START_TOKENS = 2, TL_MAX_TOKENS = 5, TL_CHALLENGE_SECS = 20;
+const TEAM_NAMES = ["Pink", "Blue", "Green", "Yellow"];
 let tlTimer = null;
 function clearTlTimer() { clearTimeout(tlTimer); tlTimer = null; }
+
+const teamMode = () => game.type === "timeline" && !!game.teamMode;
+const units = () => teamMode() ? Object.values(game.teams || {}) : Object.values(game.players);
+const unitById = id => teamMode() ? (game.teams || {})[id] : game.players[id];
+const unitOf = p => teamMode() ? (game.teams || {})[p.team] : p;
+const members = u => Object.values(game.players).filter(p => p.team === u.pid);
+const isOn = u => teamMode() ? members(u).some(p => p.connected) : !!u.connected;
+const who = p => teamMode() && unitOf(p) ? `${p.name} (${unitOf(p).name})` : p.name;
 
 function drawCard() {
   const s = pickSong() || (() => { const b = BUILTIN[rand(BUILTIN.length)]; return Object.assign({}, b, { year: songYear(b) }); })();
   return s;
 }
 const cardOf = s => ({ year: s.year, title: s.title, artist: s.artist });
-function tlInsert(p, card) {
-  p.timeline.push(card);
-  p.timeline.sort((a, b) => a.year - b.year);
+function tlInsert(u, card) {
+  u.timeline.push(card);
+  u.timeline.sort((a, b) => a.year - b.year);
 }
-function tlSetup(p) {
-  p.timeline = []; p.tokens = TL_START_TOKENS;
-  tlInsert(p, cardOf(drawCard()));
+function tlSetup(u) {
+  u.timeline = []; u.tokens = TL_START_TOKENS;
+  tlInsert(u, cardOf(drawCard()));
+}
+function makeTeams(count) {
+  game.teams = {};
+  for (let i = 0; i < count; i++) { const t = { pid: "team" + i, name: "Team " + TEAM_NAMES[i], team: true }; tlSetup(t); game.teams[t.pid] = t; }
+  balanceTeams(false);
+}
+// put players without a (valid) team on the smallest team; shuffle = deal everyone out fresh
+function balanceTeams(shuffleAll) {
+  const ids = Object.keys(game.teams || {}); if (!ids.length) return;
+  const ps = Object.values(game.players);
+  if (shuffleAll) { shuffle(ps); ps.forEach(p => { p.team = null; }); }
+  for (const p of ps) if (!ids.includes(p.team)) {
+    const size = id => Object.values(game.players).filter(x => x.team === id).length;
+    p.team = ids.slice().sort((a, b) => size(a) - size(b))[0];
+  }
 }
 function slotOk(timeline, slot, y) {
   if (slot == null || slot < 0 || slot > timeline.length) return false;
   const before = timeline[slot - 1], after = timeline[slot];
   return (!before || before.year <= y) && (!after || y <= after.year);
 }
-const turnOrder = () => Object.keys(game.players);
-const activePid = () => { const o = turnOrder(); return o.length ? o[game.turn % o.length] : null; };
+const turnOrder = () => units().filter(u => !teamMode() || members(u).length).map(u => u.pid);
+const activeId = () => { const o = turnOrder(); return o.length ? o[game.turn % o.length] : null; };
+const activePid = activeId;
 
 function tlView() {
   if (game.type !== "timeline") return null;
   const t = game.tl, reveal = ["reveal", "over"].includes(game.phase);
   return {
-    turnPid: activePid(), phase: game.phase,
+    turnPid: activeId(), phase: game.phase,
     hasSong: !!(t && t.song), endsAt: t && t.endsAt,
     slot: t && t.locked ? t.slot : null, locked: !!(t && t.locked),
-    challenges: t ? t.challenges.map(c => ({ pid: c.pid, name: game.players[c.pid] ? game.players[c.pid].name : "?", slot: c.slot })) : [],
+    pick: t ? t.slot : null, placedBy: t ? t.placedBy || null : null,   // live pick, so teammates see it move
+    challenges: t ? t.challenges.map(c => ({ pid: c.pid, name: unitById(c.pid) ? unitById(c.pid).name : "?", slot: c.slot })) : [],
     song: reveal && t && t.card ? t.card : null,
     guess: reveal && t ? t.guess : null,
     result: reveal && t ? t.result : null,
   };
 }
+function teamsView() {
+  if (!teamMode()) return null;
+  return units().map(u => ({ pid: u.pid, name: u.name, timeline: u.timeline, tokens: u.tokens, connected: isOn(u),
+    members: members(u).map(p => ({ pid: p.pid, name: p.name, connected: p.connected })) }));
+}
 
 function tlPlay() {
-  if (game.type !== "timeline" || !["ready", "lobby"].includes(game.phase) || !activePid()) return;
+  if (game.type !== "timeline" || !["ready", "lobby"].includes(game.phase) || !activeId()) return;
   clearTlTimer();
   game.roundNo++;
   game.tl = { song: null, slot: null, locked: false, guess: { title: "", artist: "" }, challenges: [], endsAt: null, card: null, result: null };
@@ -586,7 +628,7 @@ function tlLock(timesUp) {
   clearTlTimer();
   game.tl.locked = true;
   if (timesUp) toTV({ t: "timesup" });
-  const canChallenge = Object.values(game.players).some(p => p.pid !== activePid() && p.connected && p.tokens > 0);
+  const canChallenge = units().some(u => u.pid !== activeId() && isOn(u) && u.tokens > 0);
   if (game.tl.slot != null && canChallenge) {
     game.phase = "challenge";
     game.tl.endsAt = Date.now() + TL_CHALLENGE_SECS * 1000;
@@ -606,10 +648,10 @@ function tlReveal(truth, auto) {
   if (!["judge", "reveal"].includes(game.phase)) return;
   const t = game.tl, y = Number(truth.year);
   if (!Number.isFinite(y) || y < 1000) return;
-  const owner = game.players[activePid()];
+  const owner = unitById(activeId());
   // re-judging: undo the previous result first
   if (t.result) {
-    const prevOwner = game.players[t.result.winnerPid];
+    const prevOwner = unitById(t.result.winnerPid);
     if (prevOwner && t.card) { const i = prevOwner.timeline.indexOf(t.cardRef); if (i >= 0) prevOwner.timeline.splice(i, 1); }
     if (t.result.token && owner) owner.tokens = Math.max(0, owner.tokens - 1);
     game.winners = game.winners.filter(w => w.pid !== t.result.winnerPid || w.round !== game.roundNo);
@@ -625,8 +667,8 @@ function tlReveal(truth, auto) {
   let token = false;
   if (owner && t.card.title && t.card.artist && fuzzy(t.guess.title, t.card.title) && fuzzy(t.guess.artist, t.card.artist) && owner.tokens < TL_MAX_TOKENS) { owner.tokens++; token = true; }
   t.cardRef = null;
-  if (winnerPid) { const w = game.players[winnerPid]; t.cardRef = Object.assign({}, t.card); tlInsert(w, t.cardRef); }
-  t.result = { winnerPid, winnerName: winnerPid ? game.players[winnerPid].name : null, activeCorrect: winnerPid === activePid(), token,
+  if (winnerPid) { const w = unitById(winnerPid); t.cardRef = Object.assign({}, t.card); tlInsert(w, t.cardRef); }
+  t.result = { winnerPid, winnerName: winnerPid ? unitById(winnerPid).name : null, activeCorrect: winnerPid === activeId(), token,
                correctSlot: owner ? owner.timeline.filter(c => c !== t.cardRef && c.year < y).length : null };
   game.phase = "reveal";
   if (winnerPid) lights.land(COLORS.green.rgb); else lights.timesUp(COLORS.pink.rgb);
@@ -634,46 +676,54 @@ function tlReveal(truth, auto) {
   broadcast();
 }
 function tlCheckWin() {
-  const done = Object.values(game.players).filter(p => p.timeline && p.timeline.length >= game.target);
+  const done = units().filter(u => u.timeline && u.timeline.length >= game.target);
   if (done.length) {
-    for (const p of done) if (!game.winners.some(w => w.pid === p.pid)) game.winners.push({ pid: p.pid, name: p.name, round: game.roundNo });
+    for (const u of done) if (!game.winners.some(w => w.pid === u.pid)) game.winners.push({ pid: u.pid, name: u.name, round: game.roundNo });
     game.phase = "over"; clearTlTimer();
-    toTV({ t: "bingo", name: done.map(p => p.name).join(" & ") });
+    toTV({ t: "bingo", name: done.map(u => u.name).join(" & ") });
   }
 }
 function tlNext() {
   if (game.phase !== "reveal") return;
-  game.turn = (game.turn + 1) % Math.max(1, turnOrder().length);
-  // skip players who are away
-  for (let i = 0; i < turnOrder().length && !game.players[activePid()].connected; i++) game.turn = (game.turn + 1) % turnOrder().length;
+  const n = Math.max(1, turnOrder().length);
+  game.turn = (game.turn + 1) % n;
+  // skip players / teams who are away
+  for (let i = 0; i < n && activeId() && !isOn(unitById(activeId())); i++) game.turn = (game.turn + 1) % n;
   game.tl = null; game.phase = "ready";
   broadcast();
 }
 function tlPlayerMsg(p, m) {
-  const isActive = p.pid === activePid(), t = game.tl;
-  if (m.t === "tlPlace" && isActive && game.phase === "placing") { const n = p.timeline.length; t.slot = Math.max(0, Math.min(n, Number(m.slot))); broadcast(); }
-  else if (m.t === "tlGuess" && isActive && game.phase === "placing") { t.guess = { title: String(m.title || "").slice(0, 80), artist: String(m.artist || "").slice(0, 80) }; }
+  const u = unitOf(p); if (!u) return;
+  const isActive = u.pid === activeId(), t = game.tl;
+  if (m.t === "tlPlace" && isActive && game.phase === "placing") { const n = u.timeline.length; t.slot = Math.max(0, Math.min(n, Number(m.slot))); t.placedBy = p.name; broadcast(); }
+  else if (m.t === "tlGuess" && isActive && game.phase === "placing") { t.guess = { title: String(m.title || "").slice(0, 80), artist: String(m.artist || "").slice(0, 80) }; broadcastGuess(p); }
   else if (m.t === "tlLock" && isActive && game.phase === "placing" && t.slot != null) tlLock(false);
-  else if (m.t === "tlChallenge" && !isActive && game.phase === "challenge" && p.tokens > 0) {
-    const slot = Number(m.slot), owner = game.players[activePid()];
-    if (!owner || slot < 0 || slot > owner.timeline.length || slot === t.slot || t.challenges.some(c => c.pid === p.pid || c.slot === slot)) return;
-    p.tokens--; t.challenges.push({ pid: p.pid, slot });
-    toTV({ t: "toast", msg: `HITSTER! ${p.name} challenges` });
-    const left = Object.values(game.players).filter(x => x.pid !== owner.pid && x.connected && x.tokens > 0 && !t.challenges.some(c => c.pid === x.pid));
+  else if (m.t === "tlChallenge" && !isActive && game.phase === "challenge" && u.tokens > 0) {
+    const slot = Number(m.slot), owner = unitById(activeId());
+    if (!owner || slot < 0 || slot > owner.timeline.length || slot === t.slot || t.challenges.some(c => c.pid === u.pid || c.slot === slot)) return;
+    u.tokens--; t.challenges.push({ pid: u.pid, slot });
+    toTV({ t: "toast", msg: `HITSTER! ${who(p)} challenges` });
+    const left = units().filter(x => x.pid !== owner.pid && isOn(x) && x.tokens > 0 && !t.challenges.some(c => c.pid === x.pid));
     if (!left.length) tlEndChallenge(); else broadcast();
   }
-  else if (m.t === "tlSkip" && isActive && game.phase === "placing" && p.tokens > 0) {
-    p.tokens--;
+  else if (m.t === "tlSkip" && isActive && game.phase === "placing" && u.tokens > 0) {
+    u.tokens--;
     if (musicOn()) { const song = pickSong(); if (song) { t.song = song; playSong(song); } }
     t.slot = null; t.guess = { title: "", artist: "" };
-    toTV({ t: "toast", msg: `${p.name} skipped the song (1 token)` });
+    toTV({ t: "toast", msg: `${who(p)} skipped the song (1 token)` });
     tlStartPlacing();
   }
-  else if (m.t === "tlBuy" && isActive && ["ready", "placing"].includes(game.phase) && p.tokens >= 3) {
-    p.tokens -= 3; const c = cardOf(drawCard()); tlInsert(p, c);
-    toTV({ t: "toast", msg: `${p.name} bought a card: ${c.title} (${c.year})` });
+  else if (m.t === "tlBuy" && game.settings.allowBuy && isActive && ["ready", "placing"].includes(game.phase) && u.tokens >= 3) {
+    u.tokens -= 3; const c = cardOf(drawCard()); tlInsert(u, c);
+    toTV({ t: "toast", msg: `${who(p)} traded 3 tokens for a card: ${c.title} (${c.year})` });
     tlCheckWin(); broadcast();
   }
+}
+// teammates see each other's title/artist guesses as they type
+function broadcastGuess(from) {
+  if (!teamMode()) return;
+  for (const ws of wss.clients) if (ws.role === "player" && ws.pid !== from.pid && game.players[ws.pid] && game.players[ws.pid].team === from.team)
+    send(ws, { t: "teamGuess", guess: game.tl.guess, by: from.name });
 }
 
 /* ---------------- Hue lights via Home Assistant ---------------- */
@@ -742,52 +792,21 @@ const lights = (() => {
   };
 })();
 
-/* ---------------- Message handling ---------------- */
-wss.on("connection", ws => {
-  ws.on("message", async raw => {
-    let m; try { m = JSON.parse(raw); } catch { return; }
 
-    if (m.t === "hello") {
-      if (m.role === "tv") {
-        if (HOST_PIN && m.pin !== HOST_PIN) return send(ws, { t: "pin" });
-        ws.role = "tv"; send(ws, { t: "state", s: tvView() });
-      } else {
-        ws.role = "player";
-        const p = joinPlayer(m.name, m.pid);
-        if (!p) return send(ws, { t: "needname" });
-        ws.pid = p.pid; p.connected = true;
-        send(ws, { t: "joined", pid: p.pid });
-        broadcast();
-      }
-      return;
-    }
-
-    if (ws.role === "player") {
-      const p = game.players[ws.pid]; if (!p) return;
-      if (String(m.t).startsWith("tl")) { if (game.type === "timeline") tlPlayerMsg(p, m); return; }
-      if (m.t === "answer" && game.phase === "answering") {
-        p.answer = m.value == null ? null : String(m.value).slice(0, 80);
-        broadcast();
-        const active = Object.values(game.players).filter(x => x.connected);
-        if (active.length && active.every(x => x.answer != null && x.answer !== "")) toTV({ t: "allin" });
-      }
-      else if (m.t === "mark") mark(ws.pid, m.r, m.c);
-      else if (m.t === "steal") steal(ws.pid, m.target, m.r, m.c);
-      else if (m.t === "skipSteal") { p.pendingSteal = false; broadcast(); }
-      else if (m.t === "leave") { delete game.players[ws.pid]; ws.pid = null; broadcast(); }
-      return;
-    }
-
-    if (ws.role !== "tv") return;
+// Everything the TV can do. A player marked as host can do the in-game subset (HOST_PHONE).
+const HOST_PHONE = new Set(["spin", "lock", "reveal", "override", "next", "start", "tlPlay", "tlLockNow", "tlEndChallenge", "tlReveal", "tlNext", "tlToken",
+  "musicPause", "musicResume", "musicReplay", "musicSkip", "ripIt", "newgame", "setTeam", "shuffleTeams"]);
+async function hostAction(ws, m) {
     switch (m.t) {
       case "spin": if (game.type === "bingo") spin(); break;
       case "lock": lock(false); break;
       case "reveal": reveal(m.truth || {}); break;
       case "override": override(m.pid, m.correct); break;
       case "next": nextRound(!!m.force); break;
-      case "newgame": newGame(m.mode, m.gameType); break;
+      case "newgame": newGame(m.mode, m.gameType, { teams: "teams" in m ? m.teams : (game.nextTeamMode ?? game.teamMode), teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); break;
       case "start": if (game.phase === "lobby") { game.phase = "ready"; broadcast(); } break;
-      case "gameType": if (game.phase === "lobby" && ["bingo", "timeline"].includes(m.gameType) && m.gameType !== game.type) newGame(game.mode, m.gameType); break;
+      case "gameType": if (game.phase === "lobby" && ["bingo", "timeline"].includes(m.gameType) && m.gameType !== game.type) newGame(game.mode, m.gameType, { teams: game.nextTeamMode ?? game.teamMode, teamCount: game.nextTeamCount || game.teamCount }); break;
+      case "teamsNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextTeamMode = !!m.teams; if (m.teamCount) game.nextTeamCount = m.teamCount; newGame(game.mode, "timeline", { teams: !!m.teams, teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); } break;
       case "target": game.target = Math.max(3, Math.min(20, Number(m.target) || 10)); broadcast(); break;
       case "tlPlay": tlPlay(); break;
       case "tlLockNow": tlLock(false); break;
@@ -795,7 +814,7 @@ wss.on("connection", ws => {
       case "tlReveal": tlReveal(m.truth || {}); break;
       case "tlNext": tlNext(); break;
       case "tlToken": {   // host overrides the naming token for this round
-        const t = game.tl, owner = game.players[activePid()];
+        const t = game.tl, owner = unitById(activeId());
         if (t && t.result && owner && ["reveal", "over"].includes(game.phase)) {
           if (m.grant && !t.result.token && owner.tokens < TL_MAX_TOKENS) { owner.tokens++; t.result.token = true; }
           else if (!m.grant && t.result.token) { owner.tokens = Math.max(0, owner.tokens - 1); t.result.token = false; }
@@ -803,13 +822,21 @@ wss.on("connection", ws => {
         }
         break;
       }
-      case "tokenAdjust": { const p = game.players[m.pid]; if (p && typeof p.tokens === "number") { p.tokens = Math.max(0, Math.min(TL_MAX_TOKENS, p.tokens + (m.delta > 0 ? 1 : -1))); broadcast(); } break; }
-      case "tlTurn": if (game.phase === "ready" && game.players[m.pid]) { game.turn = turnOrder().indexOf(m.pid); broadcast(); } break;
+      case "tokenAdjust": { const u = unitById(m.pid); if (u && typeof u.tokens === "number") { u.tokens = Math.max(0, Math.min(TL_MAX_TOKENS, u.tokens + (m.delta > 0 ? 1 : -1))); broadcast(); } break; }
+      case "tlTurn": if (game.phase === "ready" && turnOrder().includes(m.pid)) { game.turn = turnOrder().indexOf(m.pid); broadcast(); } break;
+      case "makeHost": { const p = game.players[m.pid]; if (p) { p.host = !!m.on; broadcast(); } break; }
+      case "setTeam": { const p = game.players[m.pid]; if (p && game.teams && game.teams[m.team]) { p.team = m.team; broadcast(); } break; }
+      case "shuffleTeams": if (teamMode()) { balanceTeams(true); broadcast(); } break;
+      case "teamSettings":   // takes effect at the next Timeline game
+        if ("teamMode" in m) game.nextTeamMode = !!m.teamMode;
+        if (m.teamCount) game.nextTeamCount = Math.max(2, Math.min(4, Number(m.teamCount)));
+        broadcast(); break;
       case "mode": if (["lobby", "ready"].includes(game.phase) && CATEGORIES[m.mode]) { game.mode = m.mode; broadcast(); } break;
       case "kick": delete game.players[m.pid]; broadcast(); break;
       case "settings":
         if (m.timer) game.settings.timer = Math.max(10, Math.min(300, Number(m.timer) || 60));
         if (typeof m.fair === "boolean") { game.settings.fair = m.fair; game.bag = []; }
+        if (typeof m.allowBuy === "boolean") game.settings.allowBuy = m.allowBuy;
         if (m.lights) { Object.assign(game.settings.lights, m.lights); lights.resetSnapshot(); }
         broadcast(); break;
       case "lightsRooms":
@@ -892,6 +919,50 @@ wss.on("connection", ws => {
         try { send(ws, { t: "toast", msg: (await lights.restore()) ? "Lights put back" : "Nothing to restore yet" }); } catch (e) { send(ws, { t: "toast", msg: "Restore failed: " + e.message }); }
         break;
     }
+}
+
+/* ---------------- Message handling ---------------- */
+wss.on("connection", ws => {
+  ws.on("message", async raw => {
+    let m; try { m = JSON.parse(raw); } catch { return; }
+
+    if (m.t === "hello") {
+      if (m.role === "tv") {
+        if (HOST_PIN && m.pin !== HOST_PIN) return send(ws, { t: "pin" });
+        ws.role = "tv"; send(ws, { t: "state", s: tvView() });
+      } else {
+        ws.role = "player";
+        const p = joinPlayer(m.name, m.pid);
+        if (!p) return send(ws, { t: "needname" });
+        ws.pid = p.pid; p.connected = true;
+        send(ws, { t: "joined", pid: p.pid });
+        broadcast();
+      }
+      return;
+    }
+
+    if (ws.role === "player") {
+      const p = game.players[ws.pid]; if (!p) return;
+      if (p.host && HOST_PHONE.has(m.t)) return hostAction(ws, m);
+      if (String(m.t).startsWith("tl")) { if (game.type === "timeline") tlPlayerMsg(p, m); return; }
+      if (m.t === "answer" && game.phase === "answering") {
+        p.answer = m.value == null ? null : String(m.value).slice(0, 80);
+        broadcast();
+        const active = Object.values(game.players).filter(x => x.connected);
+        if (active.length && active.every(x => x.answer != null && x.answer !== "")) toTV({ t: "allin" });
+      }
+      else if (m.t === "mark") mark(ws.pid, m.r, m.c);
+      else if (m.t === "steal") steal(ws.pid, m.target, m.r, m.c);
+      else if (m.t === "pickTeam") {   // players choose their own team in the lobby; after that only the TV/host can move them
+        if (teamMode() && game.teams[m.team] && game.phase === "lobby") { p.team = m.team; broadcast(); }
+      }
+      else if (m.t === "skipSteal") { p.pendingSteal = false; broadcast(); }
+      else if (m.t === "leave") { delete game.players[ws.pid]; ws.pid = null; broadcast(); }
+      return;
+    }
+
+    if (ws.role !== "tv") return;
+    await hostAction(ws, m);
   });
   ws.on("close", () => {
     if (ws.role === "player" && game.players[ws.pid]) {

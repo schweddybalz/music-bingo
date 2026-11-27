@@ -57,6 +57,28 @@
   .row2 { display: flex; gap: 8px; margin-top: 10px; }
   .row2 .btn { flex: 1; }
   .linkbtn { display: block; margin: 28px auto 0; background: none; border: 0; color: var(--muted); text-decoration: underline; }
+  #hostBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #1b1b28; border-top: 2px solid #FFD60A;
+    padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px); box-shadow: 0 -6px 24px rgba(0,0,0,0.5); }
+  #hostBar[hidden] { display: none; }
+  body.hosting { padding-bottom: 190px; }
+  .hb-top { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-weight: 800; font-size: 0.95rem; }
+  .hb-tag { background: #FFD60A; color: #111; border-radius: 8px; padding: 2px 8px; }
+  #hbStatus { color: var(--muted); }
+  .hb-row { display: flex; gap: 8px; flex-wrap: wrap; }
+  .hb-row + .hb-row { margin-top: 8px; }
+  .hb-row .btn { flex: 1; padding: 13px 8px; }
+  .hb-row input { flex: 1; min-width: 0; padding: 12px; border-radius: 10px; border: 0; font-size: 1rem; }
+  #tlTeam { margin: 4px 0 14px; text-align: center; }
+  #tlTeam .tp-h { font-weight: 800; margin-bottom: 8px; }
+  #tlTeam .tp-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  #tlTeam .tp-row .btn { padding: 14px 8px; }
+  #tlTeam .tp-row .btn.mine { background: #fff; color: #111; }
+  #tlTeam .tp-row .btn small { display: block; font-weight: 500; opacity: 0.75; font-size: 0.75rem; margin-top: 2px; }
+  .linkbtn.tiny { font-size: 0.85rem; margin: 0; }
+  #hbTeams { margin-top: 10px; max-height: 45vh; overflow-y: auto; }
+  #hbTeams .ht { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #2c2c3c; }
+  #hbTeams .ht span { flex: 1; font-weight: 700; }
+  #hbTeams select { padding: 8px; border-radius: 8px; border: 0; font-size: 1rem; }
   .pill { display: inline-block; padding: 3px 10px; border-radius: 999px; font-weight: 800; font-size: 0.9rem; }
 </style>
 </head>
@@ -81,12 +103,19 @@
 <section id="tl" hidden>
   <div id="tlBanner" class="tlban"><div id="tlTitle"></div><div id="tlSub"></div><div id="tlTimer" hidden></div></div>
   <div id="tlTokens" class="tokrow"></div>
+  <div id="tlTeam"></div>
   <div id="tlAction"></div>
   <h3 class="tlh" id="tlMineH">Your timeline</h3>
   <div id="tlMine" class="tllist"></div>
   <button id="leave2" class="linkbtn">Leave game</button>
 </section>
 
+<div id="hostBar" hidden>
+  <div class="hb-top"><span class="hb-tag">⭐ Host</span><span id="hbStatus"></span></div>
+  <div id="hbMain" class="hb-row"></div>
+  <div id="hbMusic" class="hb-row"></div>
+  <div id="hbTeams" hidden></div>
+</div>
 <script src="/common.js"></script>
 <script>
   const $ = id => document.getElementById(id);
@@ -116,11 +145,17 @@
     if (m.t === "needname") { pid = null; try { localStorage.removeItem("mbPid"); } catch (e) {} showJoin(); }
     else if (m.t === "joined") { pid = m.pid; try { localStorage.setItem("mbPid", pid); } catch (e) {} }
     else if (m.t === "state") { MB.syncClock(m.s); render(m.s); }
+    else if (m.t === "teamGuess") {   // a teammate is typing the title/artist
+      tlDraft = { title: m.guess.title, artist: m.guess.artist };
+      const ins = document.querySelectorAll(".tlinput");
+      if (ins.length === 2) { if (document.activeElement !== ins[0]) ins[0].value = m.guess.title; if (document.activeElement !== ins[1]) ins[1].value = m.guess.artist; }
+    }
   }
 
   function render(s) {
     const prev = S; S = s;
     if (!s.me) { if (pid) { pid = null; try { localStorage.removeItem("mbPid"); } catch (e) {} } showJoin(); return; }
+    renderHost(s);
     $("join").hidden = true;
     if (s.type === "timeline") { $("game").hidden = true; $("tl").hidden = false; $("meName").textContent = s.me.name; renderTL(s, prev); return; }
     $("tl").hidden = true; $("game").hidden = false;
@@ -228,8 +263,14 @@
     box.append(slot(0));
     timeline.forEach((c, i) => { box.append(card(c), slot(i + 1)); });
   }
+  // In team games your timeline/tokens belong to your team
+  const tlUnits = s => s.teamMode && s.teams ? s.teams : s.players;
+  const myUnit = s => s.teamMode && s.teams ? (s.teams.find(t => t.pid === s.me.team) || { pid: "-", name: "", timeline: [], tokens: 0 }) : s.me;
   function renderTL(s, prev) {
-    const me = s.me, t = s.tl, active = s.players.find(p => p.pid === t.turnPid), mine = me.pid === t.turnPid;
+    const me = myUnit(s), t = s.tl, active = tlUnits(s).find(p => p.pid === t.turnPid), mine = me.pid === t.turnPid;
+    renderTeamPick(s);
+    $("tlMineH").textContent = s.teamMode ? me.name + "'s timeline" : "Your timeline";
+    if (s.teamMode) { $("meName").textContent = s.me.name + " · " + me.name; if (mine && t.pick != null) mySlot = t.pick; }
     clearInterval(tlTick); tlTick = null; $("tlTimer").hidden = true;
     $("tlBanner").classList.toggle("me", mine && !["reveal", "over"].includes(s.phase));
     const T = (a, b) => { $("tlTitle").textContent = a; $("tlSub").textContent = b || ""; };
@@ -294,7 +335,7 @@
       active.timeline.forEach(c => list.append(card(c)));
       act.append(h, list);
     }
-    if (mine && ["ready", "placing"].includes(s.phase) && me.tokens >= 3) {
+    if (s.settings.allowBuy && mine && ["ready", "placing"].includes(s.phase) && me.tokens >= 3) {
       const b = Object.assign(document.createElement("button"), { className: "btn", textContent: "Buy a free card (3 🪙)" });
       b.style.cssText = "width:100%;margin-top:10px"; b.onclick = () => conn.send({ t: "tlBuy" }); act.append(b);
     }
@@ -307,14 +348,117 @@
     if (prev && prev.phase !== "over" && s.phase === "over" && s.winners.some(w => w.pid === me.pid) && navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 300]);
   }
   let mySlot = null;
+  // Pick your team in the lobby; once the game starts only the TV/host can move people
+  function renderTeamPick(s) {
+    const box = $("tlTeam"); box.innerHTML = "";
+    if (!s.teamMode || !s.teams || s.phase !== "lobby") return;
+    const h = document.createElement("div"); h.className = "tp-h"; h.textContent = "Pick your team"; box.append(h);
+    const row = document.createElement("div"); row.className = "tp-row";
+    s.teams.forEach(t => {
+      const b = document.createElement("button"); b.className = "btn" + (t.pid === s.me.team ? " mine" : "");
+      b.innerHTML = MB.esc(t.name) + `<small>${t.members.map(m => MB.esc(m.name)).join(", ") || "nobody yet"}</small>`;
+      b.onclick = () => { if (t.pid !== s.me.team) conn.send({ t: "pickTeam", team: t.pid }); };
+      row.append(b);
+    });
+    box.append(row);
+  }
+
   function rebuildSlots(s) {
     const box = document.getElementById("tlSlots"); if (!box) return;
-    const me = s.me; box.innerHTML = "";
+    const me = myUnit(s); box.innerHTML = "";
     tlButtonList(box, me.timeline, {
       label: i => i === mySlot ? "▶ Here ◀" : i === 0 ? "Before " + (me.timeline[0] ? me.timeline[0].year : "") : i === me.timeline.length ? "After " + me.timeline[i - 1].year : `Between ${me.timeline[i - 1].year} and ${me.timeline[i].year}`,
       state: i => i === mySlot ? "on" : "ok",
       onPick: i => { mySlot = i; conn.send({ t: "tlPlace", slot: i }); rebuildSlots(S); const l = document.getElementById("tlLockBtn"); if (l) l.disabled = false; },
     });
+  }
+
+  /* ---------- Host controls (this phone was made host on the TV) ---------- */
+  let hbKey = "", hbTeamsOpen = false;
+  function renderHost(s) {
+    const on = !!(s.me && s.me.host);
+    $("hostBar").hidden = !on; document.body.classList.toggle("hosting", on);
+    if (!on) return;
+    const main = $("hbMain"), mus = $("hbMusic"), st = $("hbStatus"), info = s.hostInfo || {};
+    const B = (label, fn, cls, dis) => { const b = Object.assign(document.createElement("button"), { className: "btn " + (cls || ""), textContent: label }); b.disabled = !!dis; b.onclick = () => { MB.unlockAudio(); fn(b); }; return b; };
+    const send = (t, extra) => conn.send(Object.assign({ t }, extra || {}));
+    const tl = s.type === "timeline", t = s.tl || {}, r = s.round;
+    // keep the answer form if the host is typing in it
+    const key = s.type + ":" + s.phase + ":" + s.roundNo;
+    const typing = main.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
+    if (!(typing && key === hbKey)) {
+      hbKey = key; main.innerHTML = ""; st.textContent = "";
+      const units = s.teamMode && s.teams ? s.teams : s.players;
+      const turnName = tl ? ((units.find(u => u.pid === t.turnPid) || {}).name || "") : "";
+      if (s.phase === "lobby") { st.textContent = `${s.players.length} joined`; main.append(B("Start game", () => send("start"), "pink")); }
+      else if (s.phase === "over") { st.textContent = "Game over"; main.append(B("New game", () => send("newgame", { gameType: s.type, mode: s.mode }), "pink")); }
+      else if (!tl) {
+        if (s.phase === "ready") main.append(B("Spin", () => send("spin"), "pink"));
+        else if (s.phase === "spinning") st.textContent = "Spinning…";
+        else if (s.phase === "answering") { const n = s.players.filter(p => p.answered).length; st.textContent = `${n} of ${s.players.length} answered`; main.append(B("Lock answers", () => send("lock"), "primary")); }
+        else if (s.phase === "locked") {
+          if (info.musicOn && r && r.hasSong) st.textContent = "Checking answers…";
+          else answerForm(main, r.category.type, truth => send("reveal", { truth }));
+        } else if (s.phase === "reveal") {
+          const waiting = s.players.filter(p => p.connected && (p.pendingMark || p.pendingSteal));
+          if (waiting.length) { st.textContent = "Waiting for " + waiting.map(p => p.name).join(", "); main.append(B("Skip waiting", () => send("next", { force: true }))); }
+          else main.append(B("Next round", () => send("next"), "pink"));
+        }
+      } else {
+        st.textContent = turnName ? turnName + "'s turn" : "";
+        if (s.phase === "ready") main.append(B(info.musicOn ? "▶ Play song" : "Song is playing — go!", () => send("tlPlay"), "pink"));
+        else if (s.phase === "placing") main.append(B("Lock now", () => send("tlLockNow"), "primary"));
+        else if (s.phase === "challenge") main.append(B("Reveal now", () => send("tlEndChallenge"), "primary"));
+        else if (s.phase === "judge") answerForm(main, "timeline", truth => send("tlReveal", { truth }));
+        else if (s.phase === "reveal") {
+          const res = t.result || {};
+          main.append(B(res.token ? "Take token back" : "🪙 Give token", () => send("tlToken", { grant: !res.token })), B("Next turn", () => send("tlNext"), "pink"));
+        }
+      }
+    }
+    // team assignments (teams only)
+    const tb = $("hbTeams");
+    if (!s.teamMode || !s.teams) { hbTeamsOpen = false; tb.hidden = true; }
+    else if (!(tb.contains(document.activeElement))) {
+      tb.hidden = !hbTeamsOpen; tb.innerHTML = "";
+      if (hbTeamsOpen) {
+        s.players.forEach(p => {
+          const r = document.createElement("div"); r.className = "ht";
+          const n = document.createElement("span"); n.textContent = p.name;
+          const sel = document.createElement("select");
+          s.teams.forEach(t => { const o = document.createElement("option"); o.value = t.pid; o.textContent = t.name; o.selected = p.team === t.pid; sel.append(o); });
+          sel.onchange = () => { sel.blur(); send("setTeam", { pid: p.pid, team: sel.value }); };
+          r.append(n, sel); tb.append(r);
+        });
+        const sh = B("🔀 Shuffle teams", () => send("shuffleTeams")); sh.style.cssText = "width:100%;margin-top:8px"; tb.append(sh);
+      }
+    }
+    // music controls
+    mus.innerHTML = "";
+    if (s.teamMode && s.teams) mus.append(B(hbTeamsOpen ? "👥 Done" : "👥 Teams", () => { hbTeamsOpen = !hbTeamsOpen; render(S); }));
+    const hasSong = tl ? t.hasSong : r && r.hasSong;
+    if (info.musicOn && hasSong && !["lobby", "over"].includes(s.phase)) {
+      mus.append(B("⏸", () => send("musicPause")), B("▶", () => send("musicResume")), B("⟲", () => send("musicReplay")));
+      if ((tl && ["placing", "challenge"].includes(s.phase)) || (!tl && ["spinning", "answering", "locked"].includes(s.phase))) mus.append(B("⏭", () => send("musicSkip")));
+      mus.append(B("🗑 Rip", b => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "🗑 Rip"; }, 3000); return; } send("ripIt"); }));
+    }
+  }
+  // Manual mode: host types the real answer on the phone
+  function answerForm(box, type, done) {
+    if (type === "solo") { box.append(...["solo", "group"].map(v => { const b = Object.assign(document.createElement("button"), { className: "btn", textContent: v === "solo" ? "It was solo" : "It was a group" }); b.onclick = () => done({ solo: v }); return b; })); return; }
+    const mk = (ph, num) => { const i = document.createElement("input"); i.placeholder = ph; if (num) { i.inputMode = "numeric"; i.maxLength = 4; } return i; };
+    const needsYear = ["year", "before2000", "decade", "timeline"].includes(type);
+    const y = needsYear ? mk("Year", true) : null;
+    const ti = type === "title" || type === "timeline" ? mk("Song title") : null;
+    const ar = type === "artist" || type === "timeline" ? mk("Artist") : null;
+    const go = Object.assign(document.createElement("button"), { className: "btn pink", textContent: "Reveal" });
+    go.onclick = () => {
+      const truth = {}; if (y) truth.year = y.value.trim(); if (ti) truth.title = ti.value.trim(); if (ar) truth.artist = ar.value.trim();
+      if (y && !/^\d{4}$/.test(truth.year)) { y.focus(); return; }
+      if (!y && !(truth.title || truth.artist)) return;
+      done(truth);
+    };
+    [y, ti, ar].filter(Boolean).forEach(i => box.append(i)); box.append(go);
   }
 
   function setB(t, sub) { $("bTitle").textContent = t; $("bSub").textContent = sub || ""; }

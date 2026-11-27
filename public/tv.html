@@ -82,6 +82,13 @@
   .slot .tag.ch { background: var(--pink); color: #fff; }
   .slot.on { width: 40px; }
   .tok { letter-spacing: 1px; }
+  #miniJoin { display: flex; align-items: center; gap: 10px; background: #fff; color: #111; border-radius: 12px; padding: 5px 10px 5px 5px; font-weight: 800; font-size: 0.85rem; }
+  #miniJoin[hidden] { display: none; }
+  #miniQr { width: 58px; height: 58px; display: block; }
+  #miniUrl { line-height: 1.15; max-width: 130px; }
+  header { min-height: 68px; }
+  .teamsel { padding: 6px 8px; border-radius: 8px; border: 0; margin-right: 8px; }
+  .hostbtn.on { background: #FFD60A; color: #111; }
   /* Settings sheet */
   #settings .sheet { padding: 0; display: flex; flex-direction: column; max-height: 90vh; width: min(760px, 100%); overflow: hidden; }
   .shead { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px 10px; }
@@ -143,6 +150,7 @@
   <div class="modes" id="modes"><button data-m="beginner">Beginner</button><button data-m="expert">Expert</button></div>
   <span id="roundNo"></span>
   <span class="spacer"></span>
+  <div id="miniJoin" hidden><img id="miniQr" alt="Join"><span id="miniUrl"></span></div>
   <span id="conn"></span>
   <button class="btn small" id="gear">⚙︎ Settings</button>
 </header>
@@ -203,7 +211,12 @@
         <h3>Rounds</h3>
         <div class="row"><label>Answer timer</label><input id="setTimer" class="num" type="number" min="10" max="300"> seconds</div>
         <label class="check"><input type="checkbox" id="setFair"> Fair spin — every color comes up once in each set of 5 spins</label>
-        <div class="row" style="margin-top:6px"><label>Timeline: cards to win</label><input id="setTarget" class="num" type="number" min="3" max="20"></div>
+        <h3>Timeline</h3>
+        <div class="row"><label>Cards to win</label><input id="setTarget" class="num" type="number" min="3" max="20"></div>
+        <div class="row" style="margin-top:8px"><label>Play as</label>
+          <select id="setTeams"><option value="0">Everyone for themselves</option><option value="2">2 teams</option><option value="3">3 teams</option><option value="4">4 teams</option></select></div>
+        <p class="note" id="teamsNote">Teams share one timeline and one set of tokens; anyone on the team can place the card. Applies when a Timeline game starts.</p>
+        <label class="check"><input type="checkbox" id="setBuy"> Allow trading 3 tokens for a free card</label>
         <h3>Color count this game</h3>
         <div class="tally" id="tally"></div>
         <h3>Join</h3>
@@ -212,8 +225,9 @@
 
       <section data-pane="players">
         <h3>Players</h3>
+        <div class="row" id="teamTools" hidden><button class="btn small" id="shuffleTeams">🔀 Shuffle teams</button></div>
         <div id="setPlayers"></div>
-        <p class="note">Someone who rejoins with the same name gets their old card back.</p>
+        <p class="note">⭐ Host gives that phone the game controls (spin, lock, next, music) so you can run the game from your seat. Someone who rejoins with the same name gets their old card back.</p>
       </section>
 
       <section data-pane="music" id="musicSec">
@@ -323,6 +337,7 @@
     $("types").classList.toggle("locked", s.phase !== "lobby");
     $("modes").hidden = s.type === "timeline";
     $("tlStrip").hidden = s.type !== "timeline";
+    $("miniJoin").hidden = inLobby;
     if (inLobby) renderLobby(s);
     else if (s.type === "timeline") { renderTL(s); renderTLPlayers(s); }
     else { renderStage(s, firstRender); renderPlayers(s); }
@@ -332,9 +347,10 @@
 
   /* --------- Timeline (classic Hitster) --------- */
   document.querySelectorAll("#types button").forEach(b => b.onclick = () => conn.send({ t: "gameType", gameType: b.dataset.g }));
-  const pname = (s, pid) => (s.players.find(p => p.pid === pid) || {}).name || "?";
+  const units = s => s.teamMode && s.teams ? s.teams : s.players;   // players, or teams when teams are on
+  const pname = (s, pid) => (units(s).find(p => p.pid === pid) || {}).name || "?";
   function renderTL(s) {
-    const t = s.tl, me = s.players.find(p => p.pid === t.turnPid);
+    const t = s.tl, me = units(s).find(p => p.pid === t.turnPid);
     clearInterval(tick); tick = null; cancelSpin();
     $("panel").classList.remove("timesup");
     $("panel").style.background = ""; $("panel").style.color = "";
@@ -407,7 +423,7 @@
     else if (s.phase === "challenge") { box.append(status(`${t.challenges.length} challenge${t.challenges.length === 1 ? "" : "s"}`), btn("Reveal now", "primary", () => conn.send({ t: "tlEndChallenge" }))); const m = mc(); if (m) box.append(m); }
     else if (s.phase === "judge") { box.append(tlTruthForm()); }
     else if (s.phase === "reveal") {
-      const g = t.guess || {}, me = s.players.find(p => p.pid === t.turnPid);
+      const g = t.guess || {}, me = units(s).find(p => p.pid === t.turnPid);
       if (me) {
         const gl = document.createElement("div"); gl.className = "status"; gl.style.cssText = "width:100%;text-align:center;font-size:1.15rem";
         const typed = (g.title || g.artist) ? `“${g.title || "—"}” by “${g.artist || "—"}”` : "nothing";
@@ -433,7 +449,7 @@
   function renderTLPlayers(s) {
     const box = $("players"); box.innerHTML = "";
     const winners = new Set(s.winners.map(w => w.pid));
-    s.players.forEach(p => {
+    units(s).forEach(p => {
       const el = document.createElement("div");
       const n9 = !winners.has(p.pid) && (p.timeline || []).length === s.target - 1;   // one card from winning
       const tlHot = n9 && p.pid === s.tl.turnPid && ["placing", "challenge", "judge"].includes(s.phase);
@@ -441,6 +457,7 @@
       const n = (p.timeline || []).length;
       el.innerHTML = `<div class="top"><span class="nm">${winners.has(p.pid) ? "🏆 " : p.pid === s.tl.turnPid ? "▶ " : ""}${MB.esc(p.name)}</span><span class="st">${p.connected ? "" : "away"}</span></div>
         <div class="ans"><span>🃏 ${n} / ${s.target}</span><span class="tok">${"🪙".repeat(p.tokens || 0) || "no tokens"}</span></div>
+        ${p.members ? `<div class="note" style="font-size:0.85em">${p.members.map(m => MB.esc(m.name) + (m.connected ? "" : " (away)")).join(", ") || "no players yet"}</div>` : ""}
         <div class="note" style="font-size:0.8rem">${(p.timeline || []).map(c => c.year).join(" · ")}</div>`;
       const tk = document.createElement("div"); tk.className = "row"; tk.style.cssText = "gap:6px;margin-top:4px";
       tk.append(btn("− 🪙", "small", () => conn.send({ t: "tokenAdjust", pid: p.pid, delta: -1 }), !p.tokens), btn("+ 🪙", "small", () => conn.send({ t: "tokenAdjust", pid: p.pid, delta: 1 }), p.tokens >= 5));
@@ -454,17 +471,35 @@
   }
 
   function joinUrl() { return location.origin + "/"; }
+  let joinAddr = null;
+  async function loadJoin() {
+    if (joinAddr) return joinAddr;
+    const j = await fetch("/joinurl").then(r => r.json()).catch(() => ({}));
+    joinAddr = j.url || joinUrl();
+    const qr = "/qr?u=" + encodeURIComponent(joinAddr), short = joinAddr.replace(/^https?:\/\//, "").replace(/\/$/, "");
+    $("qr").src = qr; $("miniQr").src = qr;
+    $("joinUrl").textContent = short; $("miniUrl").textContent = "Scan to join " + short;
+    return joinAddr;
+  }
+  loadJoin();
   async function renderLobby(s) {
-    if (!$("qr").src) {
-      const j = await fetch("/joinurl").then(r => r.json()).catch(() => ({}));
-      const url = j.url || joinUrl();
-      $("joinUrl").textContent = url.replace(/^https?:\/\//, "");
-      $("qr").src = "/qr?u=" + encodeURIComponent(url);
+    await loadJoin();
+    // Timeline: solo or teams, chosen right here
+    let tp = $("lobbyTeams");
+    if (!tp) { tp = document.createElement("div"); tp.id = "lobbyTeams"; tp.className = "row"; tp.style.marginBottom = "18px"; $("lobbyPlayers").before(tp); }
+    tp.innerHTML = ""; tp.hidden = s.type !== "timeline" || s.phase !== "lobby";
+    if (!tp.hidden) {
+      const cur = s.teamMode ? s.teamCount : 0;
+      [[0, "Everyone for themselves"], [2, "2 teams"], [3, "3 teams"], [4, "4 teams"]].forEach(([n, label]) => {
+        const b = btn(label, n === cur ? "primary" : "", () => conn.send({ t: "teamsNow", teams: n > 0, teamCount: n || 2 }));
+        tp.append(b);
+      });
     }
     const box = $("lobbyPlayers"); box.innerHTML = "";
+    const teamName = id => ((s.teams || []).find(t => t.pid === id) || {}).name;
     s.players.forEach(p => {
       const c = document.createElement("div"); c.className = "chip" + (p.connected ? "" : " off");
-      c.innerHTML = `<span>${MB.esc(p.name)}</span>`;
+      c.innerHTML = `<span>${MB.esc(p.name)}</span>` + (s.teamMode && p.team ? `<span class="note">${MB.esc(teamName(p.team) || "")}</span>` : "");
       const x = document.createElement("button"); x.className = "x"; x.textContent = "✕"; x.title = "Remove";
       x.onclick = () => conn.send({ t: "kick", pid: p.pid });
       c.append(x); box.append(c);
@@ -706,8 +741,13 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("settings").classList.contains("open")) closeSettings(); });
   $("setTimer").onchange = e => conn.send({ t: "settings", timer: Number(e.target.value) });
   $("setFair").onchange = e => conn.send({ t: "settings", fair: e.target.checked });
+  $("setBuy").onchange = e => conn.send({ t: "settings", allowBuy: e.target.checked });
+  $("setTeams").onchange = e => { const n = Number(e.target.value);
+    if (S.phase === "lobby" && S.type === "timeline") conn.send({ t: "teamsNow", teams: n > 0, teamCount: n || 2 });
+    else conn.send({ t: "teamSettings", teamMode: n > 0, teamCount: n || 2 }); };
+  $("shuffleTeams").onclick = () => conn.send({ t: "shuffleTeams" });
   $("newBeg").onclick = () => { conn.send({ t: "newgame", mode: "beginner", gameType: "bingo" }); $("settings").classList.remove("open"); };
-  $("newTl").onclick = () => { conn.send({ t: "newgame", gameType: "timeline" }); $("settings").classList.remove("open"); };
+  $("newTl").onclick = () => { const n = Number($("setTeams").value); conn.send({ t: "newgame", gameType: "timeline", teams: n > 0, teamCount: n || 2 }); $("settings").classList.remove("open"); };
   $("setTarget").onchange = e => conn.send({ t: "target", target: Number(e.target.value) });
   $("newExp").onclick = () => { conn.send({ t: "newgame", mode: "expert", gameType: "bingo" }); $("settings").classList.remove("open"); };
   $("showQr").onclick = () => { showLobby = true; $("settings").classList.remove("open"); render(S); };
@@ -720,6 +760,9 @@
     if (!s || !$("settings").classList.contains("open")) return;
     if (document.activeElement !== $("setTimer")) $("setTimer").value = s.settings.timer;
     $("setFair").checked = s.settings.fair;
+    $("setBuy").checked = !!s.settings.allowBuy;
+    if (document.activeElement !== $("setTeams")) $("setTeams").value = s.nextTeamMode ? String(s.nextTeamCount || 2) : "0";
+    $("teamTools").hidden = !s.teamMode;
     if (document.activeElement !== $("setTarget")) $("setTarget").value = s.target;
     $("tally").innerHTML = Object.entries(s.tally).map(([k, n]) => `<div style="background:${s.colors[k].hex}">${k} ${n}</div>`).join("");
     const sp = $("setPlayers"); sp.innerHTML = "";
@@ -727,11 +770,20 @@
       const row = document.createElement("div"); row.className = "prow";
       const n = document.createElement("span"); n.textContent = p.name;
       const st = document.createElement("span"); st.className = "dim"; st.textContent = p.connected ? "● connected" : "away"; n.append(st);
+      const right = document.createElement("span");
+      if (s.teamMode && s.teams) {
+        const sel = document.createElement("select"); sel.className = "teamsel";
+        s.teams.forEach(t => { const o = document.createElement("option"); o.value = t.pid; o.textContent = t.name; o.selected = p.team === t.pid; sel.append(o); });
+        sel.onchange = () => conn.send({ t: "setTeam", pid: p.pid, team: sel.value });
+        right.append(sel);
+      }
+      const hb = btn(p.host ? "⭐ Host" : "☆ Host", "small hostbtn" + (p.host ? " on" : ""), () => conn.send({ t: "makeHost", pid: p.pid, on: !p.host }));
+      hb.style.marginRight = "8px"; right.append(hb);
       const b = btn("Remove", "small", () => {
         if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Remove"; }, 3000); return; }
         conn.send({ t: "kick", pid: p.pid });
       });
-      row.append(n, b); sp.append(row);
+      right.append(b); row.append(n, right); sp.append(row);
     });
     if (!s.players.length) sp.innerHTML = '<p class="note">No players yet — they join by scanning the QR code.</p>';
     $("lightsSec").hidden = !s.lightsConfigured; $("lightsOff").hidden = s.lightsConfigured;
