@@ -127,7 +127,22 @@ async function playSong(song, retry = 0) {
       if (!haEnts().length) throw new Error("Pick a speaker in Settings → Music");
       await haGroup().catch(e => toTV({ t: "toast", msg: "Couldn't group the speakers: " + e.message }));
       if (game.settings.music.haMA)   // Music Assistant streams it to the speaker itself (works with Sonos)
-        await haApi("/api/services/music_assistant/play_media", { entity_id: haEnts()[0], media_id: url, media_type: "track", enqueue: "replace" });
+      {
+        const maPlay = () => haApi("/api/services/music_assistant/play_media", { entity_id: haEnts()[0], media_id: url, media_type: "track", enqueue: "replace" });
+        try { await maPlay(); }
+        catch (e) {
+          if (!/simultaneous stream/i.test(e.message)) throw e;
+          // Spotify allows one stream per account: stop our own speakers (an old stream may still be open) and try once more
+          await haApi("/api/services/media_player/media_stop", { entity_id: haEnts() }).catch(() => {});
+          await new Promise(r => setTimeout(r, 2000));
+          if (my !== playToken) return;
+          try { await maPlay(); }
+          catch (e2) {
+            if (/simultaneous stream/i.test(e2.message)) throw new Error("this Spotify account is already playing somewhere else (a phone, the Spotify app, another speaker). Stop it there, then tap ⟲ Restart.");
+            throw e2;
+          }
+        }
+      }
       else {
         // Sonos sometimes swaps the queue but keeps playing the old track — stop and clear first
         await haPlayer("media_stop").catch(() => {});
