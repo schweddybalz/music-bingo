@@ -64,7 +64,7 @@
   #songTitle { font-size: clamp(1.4rem, 3vw, 2.6rem); font-weight: 900; }
   #songMeta { font-size: clamp(1rem, 2vw, 1.6rem); font-weight: 700; opacity: 0.9; margin-top: 4px; }
   .mctl { display: flex; gap: 8px; }
-  .mctl .btn { font-size: 1.1rem !important; padding: 12px 16px !important; }
+  .mctl .btn, #controls .btn.minor { font-size: 1.1rem !important; padding: 12px 16px !important; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chips label { background: var(--panel2); border-radius: 999px; padding: 8px 14px; display: flex; gap: 8px; align-items: center; cursor: pointer; font-weight: 700; }
   .chips input { width: 18px; height: 18px; accent-color: var(--ok); }
@@ -89,6 +89,8 @@
   header { min-height: 68px; }
   .teamsel { padding: 6px 8px; border-radius: 8px; border: 0; margin-right: 8px; }
   .hostbtn.on { background: #FFD60A; color: #111; }
+  .vol { display: inline-flex; align-items: center; gap: 6px; }
+  .vol .vlv { min-width: 74px; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
   /* Settings sheet */
   #settings .sheet { padding: 0; display: flex; flex-direction: column; max-height: 90vh; width: min(760px, 100%); overflow: hidden; }
   .shead { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px 10px; }
@@ -299,6 +301,8 @@
   const $ = id => document.getElementById(id);
   let S = null, prevPhase = null, prevRound = 0, spinAnim = null, tick = null, lastBeepSec = null, showLobby = false;
   let truthDraft = {}, editingTruth = 0;
+  const TOUCH = matchMedia("(pointer: coarse)").matches;
+  const cancelEdit = () => { editingTruth = 0; $("controls").dataset.phase = ""; if (document.activeElement) document.activeElement.blur(); render(S); };
   const pin = (() => { try { return localStorage.getItem("mbPin") || ""; } catch (e) { return ""; } })();
 
   const conn = MB.connect(onMsg, () => conn.send({ t: "hello", role: "tv", pin: $("pin").value || pin }));
@@ -413,7 +417,7 @@
     box.innerHTML = ""; box.dataset.phase = "tl-" + s.phase; box.dataset.round = s.roundNo;
     const spot = s.music && s.music.source === "spotify" && s.music.connected;
     const mc = () => { if (!(spot && t.hasSong)) return null; const g = document.createElement("div"); g.className = "mctl";
-      g.append(btn("⏸", "", () => conn.send({ t: "musicPause" })), btn("▶", "", () => conn.send({ t: "musicResume" })), btn("⟲ Restart", "", () => conn.send({ t: "musicReplay" })));
+      g.append(btn("⏸", "", () => conn.send({ t: "musicPause" })), btn("▶", "", () => conn.send({ t: "musicResume" })), btn("⟲ Restart", "", () => conn.send({ t: "musicReplay" })), volCtl(s));
       if (["placing", "challenge"].includes(s.phase)) g.append(btn("⏭ New song", "", () => conn.send({ t: "musicSkip" })));
       g.append(ripBtn());
       return g; };
@@ -433,7 +437,7 @@
                                      : btn("🪙 Give token", "small", () => conn.send({ t: "tlToken", grant: true }), (me.tokens || 0) >= 5));
       }
       const m = mc(); if (m) box.append(m);
-      box.append(btn("Change answer", "", () => { box.innerHTML = ""; box.append(tlTruthForm(t.song)); editingTruth = s.roundNo; }),
+      box.append(btn("Change answer", "minor", () => { box.innerHTML = ""; box.append(tlTruthForm(t.song), btn("Cancel", "minor", cancelEdit)); editingTruth = s.roundNo; }),
                  btn("Next turn", "pink", () => conn.send({ t: "tlNext" })));
     } else if (s.phase === "over") box.append(btn("New game: Timeline", "pink", () => conn.send({ t: "newgame", gameType: "timeline" })), btn("New game: Bingo", "primary", () => conn.send({ t: "newgame", gameType: "bingo" })));
   }
@@ -444,7 +448,7 @@
     y.inputMode = "numeric"; y.maxLength = 4; ti.style.width = ar.style.width = "220px";
     const go = btn("Reveal", "pink", () => { editingTruth = 0; $("controls").dataset.phase = ""; conn.send({ t: "tlReveal", truth: { year: y.value.trim(), title: ti.value.trim(), artist: ar.value.trim() } }); });
     const chk = () => go.disabled = !/^\d{4}$/.test(y.value.trim()); y.oninput = chk; chk();
-    wrap.append(y, ti, ar, go); setTimeout(() => y.focus(), 50); return wrap;
+    wrap.append(y, ti, ar, go); if (!TOUCH) setTimeout(() => y.focus(), 50); return wrap;
   }
   function renderTLPlayers(s) {
     const box = $("players"); box.innerHTML = "";
@@ -580,7 +584,7 @@
     if (!(m && m.source === "spotify" && m.connected && s.round && s.round.hasSong)) return null;
     const g = document.createElement("div"); g.className = "mctl";
     g.append(btn("⏸", "", () => conn.send({ t: "musicPause" })), btn("▶", "", () => conn.send({ t: "musicResume" })),
-             btn("⟲ Restart", "", () => conn.send({ t: "musicReplay" })));
+             btn("⟲ Restart", "", () => conn.send({ t: "musicReplay" })), volCtl(s));
     if (["spinning", "answering", "locked"].includes(s.phase)) g.append(btn("⏭ New song", "", () => conn.send({ t: "musicSkip" })));
     g.append(ripBtn());
     return g;
@@ -609,7 +613,7 @@
       st.textContent = "Answer: " + (t.year ?? (t.solo ? (t.solo === "solo" ? "Solo" : "Group") : (t.title || t.artist || ""))) + " · tap ✓/✗ on a player to override";
       const mc = musicControls(s);
       box.append(st); if (mc) box.append(mc);
-      box.append(btn("Change answer", "", () => { editingTruth = 0; box.dataset.phase = ""; box.innerHTML = ""; truthDraft = {}; box.append(truthForm(S)); editingTruth = S.roundNo; }), ...nextButtons(s));
+      box.append(btn("Change answer", "minor", () => { editingTruth = 0; box.dataset.phase = ""; box.innerHTML = ""; truthDraft = {}; box.append(truthForm(S), btn("Cancel", "minor", cancelEdit)); editingTruth = S.roundNo; }), ...nextButtons(s));
     } else if (s.phase === "over") {
       box.append(btn("New game: Beginner", "primary", () => conn.send({ t: "newgame", mode: "beginner", gameType: "bingo" })),
                  btn("New game: Expert", "pink", () => conn.send({ t: "newgame", mode: "expert", gameType: "bingo" })),
@@ -617,6 +621,14 @@
     }
   }
 
+  // Volume: − 35% +
+  function volCtl(s) {
+    const g = document.createElement("span"); g.className = "vol";
+    const lv = s.music && s.music.volume;
+    const l = document.createElement("span"); l.className = "vlv"; l.textContent = lv == null ? "🔊" : "🔊 " + lv + "%";
+    g.append(btn("−", "", () => conn.send({ t: "volume", delta: -1 })), l, btn("+", "", () => conn.send({ t: "volume", delta: 1 })));
+    return g;
+  }
   // Rip it up: two taps so it can't happen by accident
   function ripBtn() {
     const b = btn("🗑 Rip it up", "", () => {
@@ -629,7 +641,7 @@
     const waiting = s.players.filter(p => p.connected && (p.pendingMark || p.pendingSteal));
     if (!waiting.length) return [btn("Next round", "pink", () => conn.send({ t: "next" }))];
     return [btn("Waiting for " + waiting.map(p => p.name).join(", ") + "…", "pink", () => {}, true),
-            btn("Skip", "small", () => conn.send({ t: "next", force: true }))];
+            btn("Skip", "minor", () => conn.send({ t: "next", force: true }))];
   }
   function truthForm(s) {
     const cat = s.round.category, wrap = document.createElement("div"); wrap.className = "truth";
@@ -654,7 +666,7 @@
       inp.oninput = () => { truthDraft[field] = inp.value; go.disabled = !inp.value.trim() || (field === "year" && !/^\d{4}$/.test(inp.value.trim())); };
       inp.onkeydown = e => { if (e.key === "Enter" && !go.disabled) submit(); };
       go.disabled = true; wrap.append(lab, inp, go);
-      setTimeout(() => inp.focus(), 50);
+      if (!TOUCH) setTimeout(() => inp.focus(), 50);
     }
     return wrap;
   }

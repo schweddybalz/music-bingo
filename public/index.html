@@ -60,7 +60,7 @@
   #hostBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #1b1b28; border-top: 2px solid #FFD60A;
     padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px); box-shadow: 0 -6px 24px rgba(0,0,0,0.5); }
   #hostBar[hidden] { display: none; }
-  body.hosting { padding-bottom: 190px; }
+  body.hosting { padding-bottom: 250px; }
   .hb-top { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-weight: 800; font-size: 0.95rem; }
   .hb-tag { background: #FFD60A; color: #111; border-radius: 8px; padding: 2px 8px; }
   #hbStatus { color: var(--muted); }
@@ -114,6 +114,7 @@
   <div class="hb-top"><span class="hb-tag">⭐ Host</span><span id="hbStatus"></span></div>
   <div id="hbMain" class="hb-row"></div>
   <div id="hbMusic" class="hb-row"></div>
+  <div id="hbVol" style="margin-top:8px"></div>
   <div id="hbTeams" hidden></div>
 </div>
 <script src="/common.js"></script>
@@ -434,13 +435,17 @@
       }
     }
     // music controls
-    mus.innerHTML = "";
+    mus.innerHTML = ""; $("hbVol").innerHTML = "";
     if (s.teamMode && s.teams) mus.append(B(hbTeamsOpen ? "👥 Done" : "👥 Teams", () => { hbTeamsOpen = !hbTeamsOpen; render(S); }));
     const hasSong = tl ? t.hasSong : r && r.hasSong;
     if (info.musicOn && hasSong && !["lobby", "over"].includes(s.phase)) {
       mus.append(B("⏸", () => send("musicPause")), B("▶", () => send("musicResume")), B("⟲", () => send("musicReplay")));
+      const vr = document.createElement("div"); vr.className = "hb-row"; vr.style.cssText = "width:100%;align-items:center";
+      const lv = document.createElement("span"); lv.style.cssText = "min-width:80px;text-align:center;font-weight:800"; lv.textContent = info.volume == null ? "🔊" : "🔊 " + info.volume + "%";
+      vr.append(B("🔉 −", () => send("volume", { delta: -1 })), lv, B("🔊 +", () => send("volume", { delta: 1 })));
       if ((tl && ["placing", "challenge"].includes(s.phase)) || (!tl && ["spinning", "answering", "locked"].includes(s.phase))) mus.append(B("⏭", () => send("musicSkip")));
       mus.append(B("🗑 Rip", b => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "🗑 Rip"; }, 3000); return; } send("ripIt"); }));
+      $("hbVol").append(vr);
     }
   }
   // Manual mode: host types the real answer on the phone

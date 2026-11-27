@@ -87,6 +87,30 @@ async function haPlayer(service, extra = {}) {
   if (!ent) throw new Error("Pick a speaker in Settings → Music");
   return haApi(`/api/services/media_player/${service}`, Object.assign({ entity_id: ent }, extra));
 }
+// Volume (0–100) on the picked speakers (all of them, so a group stays even) or the Spotify device
+const vol = { level: null };
+async function readVolume() {
+  try {
+    if (viaHA()) { const st = await haState(haEnts()[0]); const v = st && st.attributes && st.attributes.volume_level; vol.level = typeof v === "number" ? Math.round(v * 100) : null; }
+    else vol.level = await spotify.getVolume();
+  } catch (e) { /* leave as is */ }
+  return vol.level;
+}
+let volTimer = null;
+async function changeVolume(m) {
+  if (vol.level == null) await readVolume();
+  const cur = vol.level == null ? 30 : vol.level;
+  const next = Math.max(0, Math.min(100, typeof m.level === "number" ? m.level : cur + (m.delta > 0 ? 5 : -5)));
+  vol.level = next; broadcast();
+  clearTimeout(volTimer);   // taps in a row → one call to the speakers
+  return new Promise((res, rej) => volTimer = setTimeout(async () => {
+    try {
+      if (viaHA()) { if (!haEnts().length) throw new Error("Pick a speaker in Settings → Music"); await haApi("/api/services/media_player/volume_set", { entity_id: haEnts(), volume_level: vol.level / 100 }); }
+      else await spotify.setVolume(device(), vol.level);
+      res();
+    } catch (e) { rej(e); }
+  }, 250));
+}
 const musicOn = () => game.settings.music.source === "spotify" && spotify.configured() && spotify.connected();
 const device = () => ({ id: game.settings.music.deviceId, name: game.settings.music.deviceName });
 let playToken = 0;
@@ -113,6 +137,7 @@ async function playSong(song, retry = 0) {
         await new Promise(r => setTimeout(r, 800));
         if (my === playToken) await haPlayer("media_play").catch(() => {});
       }
+      setTimeout(() => readVolume().then(() => broadcast()), 2500);
       // Double-check the speaker is really playing the new song; if it's stuck on the old one, send it again
       if (!retry) setTimeout(async () => {
         if (my !== playToken) return;
@@ -123,7 +148,7 @@ async function playSong(song, retry = 0) {
         } catch (e) {}
       }, 4000);
       if (startSec) { await new Promise(r => setTimeout(r, 1500)); if (my === playToken) await haPlayer("media_seek", { seek_position: startSec }).catch(() => {}); }
-    } else await spotify.play(device(), uri, startSec * 1000);
+    } else { await spotify.play(device(), uri, startSec * 1000); setTimeout(() => readVolume().then(() => broadcast()), 2500); }
   } catch (e) {
     console.warn("spotify:", e.message);
     toTV({ t: "toast", msg: "Spotify: " + e.message + (e.message.includes("Couldn't find") ? " — tap New song" : "") });
@@ -310,7 +335,7 @@ function tvView() {
   v.nextTeamMode = game.nextTeamMode ?? !!game.teamMode; v.nextTeamCount = game.nextTeamCount || game.teamCount || 2;
   const pool = songPool();
   v.music = Object.assign({}, game.settings.music, {
-    configured: spotify.configured(), connected: spotify.connected(), redirectUri: spotify.redirectUri, haConfigured: !!(HA_URL && HA_TOKEN),
+    volume: vol.level, configured: spotify.configured(), connected: spotify.connected(), redirectUri: spotify.redirectUri, haConfigured: !!(HA_URL && HA_TOKEN),
     poolSize: pool.length, unplayed: pool.filter(s => !played.has(songKey(s))).length,
     genreNames: GENRES, decadeList: DECADES, builtinCount: BUILTIN.length,
     imported: Object.entries(playlists).map(([pid, p]) => ({ id: pid, name: p.name, count: p.tracks.length })),
@@ -323,7 +348,7 @@ function phoneView(pid) {
   const v = baseView(reveal);
   const me = game.players[pid];
   v.me = me ? Object.assign(playerPublic(me, true), { answer: me.answer }) : null;
-  if (me && me.host) v.hostInfo = { musicOn: musicOn(), joinUrl: PUBLIC_URL || null,
+  if (me && me.host) v.hostInfo = { musicOn: musicOn(), volume: vol.level, joinUrl: PUBLIC_URL || null,
     answers: game.round && ["locked", "reveal"].includes(game.phase) ? Object.values(game.players).map(p => ({ pid: p.pid, name: p.name, answer: p.answer, correct: !!p.correct })) : null,
     truth: game.round && ["reveal", "over"].includes(game.phase) ? game.round.truth : null };
   v.players = Object.values(game.players).map(p => playerPublic(p, reveal));
@@ -795,7 +820,7 @@ const lights = (() => {
 
 // Everything the TV can do. A player marked as host can do the in-game subset (HOST_PHONE).
 const HOST_PHONE = new Set(["spin", "lock", "reveal", "override", "next", "start", "tlPlay", "tlLockNow", "tlEndChallenge", "tlReveal", "tlNext", "tlToken",
-  "musicPause", "musicResume", "musicReplay", "musicSkip", "ripIt", "newgame", "setTeam", "shuffleTeams"]);
+  "volume", "volumeRead", "musicPause", "musicResume", "musicReplay", "musicSkip", "ripIt", "newgame", "setTeam", "shuffleTeams"]);
 async function hostAction(ws, m) {
     switch (m.t) {
       case "spin": if (game.type === "bingo") spin(); break;
@@ -893,6 +918,8 @@ async function hostAction(ws, m) {
       }
       case "unrip": ripped = ripped.filter(r => r.key !== m.key); writeJSON("ripped.json", ripped); broadcast(); break;
       case "resetPlayed": played = new Set(); writeJSON("played.json", []); send(ws, { t: "toast", msg: "Played list cleared" }); broadcast(); break;
+      case "volume": if (musicOn()) changeVolume(m).catch(e => send(ws, { t: "toast", msg: "Volume: " + e.message })); break;
+      case "volumeRead": if (musicOn()) readVolume().then(() => broadcast()); break;
       case "musicPause": if (musicOn()) (viaHA() ? haPlayer("media_pause") : spotify.pause(device())).catch(e => send(ws, { t: "toast", msg: e.message })); break;
       case "musicResume": if (musicOn()) (viaHA() ? haPlayer("media_play") : spotify.resume(device())).catch(e => send(ws, { t: "toast", msg: e.message })); break;
       case "haPlayers":

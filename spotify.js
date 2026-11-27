@@ -115,6 +115,8 @@ module.exports = function createSpotify({ dataDir, clientId, clientSecret, redir
     return id;
   }
   async function pause(dev) { try { await api("PUT", "/me/player/pause", { query: { device_id: await target(dev) } }); } catch (e) { if (e.status !== 403) throw e; } }
+  async function getVolume() { const j = await api("GET", "/me/player"); return j && j.device && typeof j.device.volume_percent === "number" ? j.device.volume_percent : null; }
+  async function setVolume(dev, pct) { await api("PUT", "/me/player/volume", { query: { volume_percent: Math.round(pct), device_id: await target(dev) } }).catch(noDevice); }
   async function resume(dev) { await api("PUT", "/me/player/play", { query: { device_id: await target(dev) } }).catch(noDevice); }
   async function seek(dev, ms) { await api("PUT", "/me/player/seek", { query: { position_ms: ms, device_id: await target(dev) } }); }
 
@@ -191,5 +193,5 @@ module.exports = function createSpotify({ dataDir, clientId, clientSecret, redir
 
   function disconnect() { tok = {}; write(tokFile, tok); }
 
-  return { configured, connected, authUrl, exchange, devices, play, pause, resume, seek, findUri, myPlaylists, playlistTracks, disconnect, redirectUri };
+  return { configured, connected, authUrl, exchange, devices, play, pause, resume, seek, getVolume, setVolume, findUri, myPlaylists, playlistTracks, disconnect, redirectUri };
 };
