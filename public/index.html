@@ -166,6 +166,10 @@
     clearInterval(tick); tick = null; $("bTimer").hidden = true;
     banner.style.background = r ? r.hex : ""; banner.style.color = r && r.color === "yellow" ? "#222" : "";
     msg.textContent = "";
+    if (s.phase === "lobby" || (s.phase === "ready" && !s.roundNo)) {   // don't like your card? shuffle it until the first spin
+      const nb = Object.assign(document.createElement("button"), { className: "btn", textContent: "🔀 Get a different card" });
+      nb.onclick = () => conn.send({ t: "newCard" }); msg.append(nb);
+    }
 
     // Banner
     if (s.phase === "lobby") { setB("You're in!", "Waiting for the host to start"); }

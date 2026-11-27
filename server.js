@@ -980,6 +980,9 @@ wss.on("connection", ws => {
       }
       else if (m.t === "mark") mark(ws.pid, m.r, m.c);
       else if (m.t === "steal") steal(ws.pid, m.target, m.r, m.c);
+      else if (m.t === "newCard") {   // reshuffle your bingo card until the first spin
+        if (game.type === "bingo" && (game.phase === "lobby" || (game.phase === "ready" && !game.roundNo))) { p.card = makeCard(); p.marks = emptyMarks(); broadcast(); }
+      }
       else if (m.t === "pickTeam") {   // players choose their own team in the lobby; after that only the TV/host can move them
         if (teamMode() && game.teams[m.team] && game.phase === "lobby") { p.team = m.team; broadcast(); }
       }
