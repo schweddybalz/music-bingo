@@ -1,0 +1,847 @@
+// Music Bingo — multiplayer Hitster-style bingo
+// TV/iPad: /tv   Phones: /  (join by QR code)
+const http = require("http");
+const fs = require("fs");
+const path = require("path");
+const crypto = require("crypto");
+const express = require("express");
+const { WebSocketServer } = require("ws");
+const QRCode = require("qrcode");
+
+const PORT = Number(process.env.PORT || 8086);
+const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
+const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/$/, "");
+const HA_URL = (process.env.HA_URL || "").replace(/\/$/, "");
+const HA_TOKEN = process.env.HA_TOKEN || "";
+const HOST_PIN = process.env.HOST_PIN || ""; // optional: required to open /tv controls
+const SAVE_FILE = path.join(DATA_DIR, "game.json");
+fs.mkdirSync(DATA_DIR, { recursive: true });
+
+/* ---------------- Music (Spotify + song pool) ---------------- */
+const spotify = require("./spotify")({
+  dataDir: DATA_DIR,
+  clientId: process.env.SPOTIFY_CLIENT_ID || "",
+  clientSecret: process.env.SPOTIFY_CLIENT_SECRET || "",
+  redirectUri: process.env.SPOTIFY_REDIRECT_URI || `http://127.0.0.1:${PORT}/spotify/callback`,
+});
+const GENRES = { pop: "Pop", rock: "Rock", hiphop: "Hip-Hop", rnb: "R&B / Soul", dance: "Dance / Disco", alt: "Alternative" };
+const DECADES = [1960, 1970, 1980, 1990, 2000, 2010, 2020];
+const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), "utf8")); } catch { return d; } };
+const writeJSON = (f, v) => fs.writeFile(path.join(DATA_DIR, f), JSON.stringify(v), () => {});
+const songKey = s => norm(s.artist) + "|" + norm(s.title);
+const BUILTIN = fs.readFileSync(path.join(__dirname, "songs.txt"), "utf8").split("\n")
+  .filter(l => l.trim() && !l.startsWith("#"))
+  .map(l => { const [year, artist, title, genre, solo] = l.split("|").map(x => x.trim()); return { year: Number(year), artist, title, genre, solo: solo === "s" ? "solo" : "group", src: "builtin" }; });
+let playlists = readJSON("playlists.json", {});   // id -> {name, tracks:[...]}
+let played = new Set(readJSON("played.json", []));
+let yearFix = readJSON("yearfix.json", {});        // songKey -> corrected year
+const songYear = s => yearFix[songKey(s)] || s.year;
+
+function songPool() {
+  const m = game.settings.music, out = [];
+  const decOk = y => m.decades.includes(Math.floor(y / 10) * 10) || (y < 1960 && m.decades.includes(1960)) || (y >= 2030 && m.decades.includes(2020));
+  if (m.builtin) for (const s of BUILTIN) if (m.genres.includes(s.genre) && decOk(songYear(s))) out.push(s);
+  for (const id of m.playlists) {
+    const pl = playlists[id]; if (!pl) continue;
+    for (const t of pl.tracks) if (t.year && decOk(songYear(t))) out.push(Object.assign({ src: "playlist", playlist: pl.name, solo: t.solo === "g" ? "group" : null }, t, { solo: t.solo === "g" ? "group" : null }));
+  }
+  const seen = new Set();
+  return out.filter(s => { const k = songKey(s); if (seen.has(k)) return false; seen.add(k); return true; });
+}
+function pickSong() {
+  const pool = songPool();
+  if (!pool.length) return null;
+  let fresh = pool.filter(s => !played.has(songKey(s)));
+  if (!fresh.length) { for (const s of pool) played.delete(songKey(s)); fresh = pool; toTV({ t: "toast", msg: "Every song in the pool has been played — starting over" }); }
+  const s = fresh[rand(fresh.length)];
+  played.add(songKey(s)); writeJSON("played.json", [...played]);
+  return Object.assign({}, s, { year: songYear(s) });
+}
+// Home Assistant helper (used to play songs on Sonos and for lights)
+async function haApi(p, body) {
+  if (!HA_URL || !HA_TOKEN) throw new Error("Add HA_URL and HA_TOKEN to docker-compose.yml");
+  const res = await fetch(HA_URL + p, { method: "POST", headers: { Authorization: "Bearer " + HA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!res.ok) throw new Error("Home Assistant " + res.status + " " + (await res.text()).slice(0, 120));
+  return (res.headers.get("content-type") || "").includes("json") ? res.json() : res.text();
+}
+const viaHA = () => game.settings.music.player === "ha";
+async function haPlayer(service, extra = {}) {
+  const ent = game.settings.music.haEntity;
+  if (!ent) throw new Error("Pick a Home Assistant speaker in Settings → Music");
+  return haApi(`/api/services/media_player/${service}`, Object.assign({ entity_id: ent }, extra));
+}
+const musicOn = () => game.settings.music.source === "spotify" && spotify.configured() && spotify.connected();
+const device = () => ({ id: game.settings.music.deviceId, name: game.settings.music.deviceName });
+let playToken = 0;
+async function playSong(song) {
+  const my = ++playToken;
+  try {
+    const uri = await spotify.findUri(song);
+    if (my !== playToken) return;
+    if (game.round && game.round.song && songKey(game.round.song) === songKey(song)) game.round.song.uri = uri;
+    const startSec = game.settings.music.startSec || 0;
+    if (viaHA()) {
+      const trackId = uri.split(":").pop();
+      await haPlayer("play_media", { media_content_id: `https://open.spotify.com/track/${trackId}`, media_content_type: "music", enqueue: "replace" });
+      if (startSec) { await new Promise(r => setTimeout(r, 1500)); if (my === playToken) await haPlayer("media_seek", { seek_position: startSec }).catch(() => {}); }
+    } else await spotify.play(device(), uri, startSec * 1000);
+  } catch (e) {
+    console.warn("spotify:", e.message);
+    toTV({ t: "toast", msg: "Spotify: " + e.message + (e.message.includes("Couldn't find") ? " — tap New song" : "") });
+  }
+}
+
+/* ---------------- Game definitions ---------------- */
+const COLORS = {
+  yellow: { hex: "#FFD60A", rgb: [255, 200, 0] },
+  green:  { hex: "#2DC653", rgb: [0, 255, 40] },
+  pink:   { hex: "#FF5DA2", rgb: [255, 40, 140] },
+  purple: { hex: "#8E44EC", rgb: [140, 0, 255] },
+  blue:   { hex: "#1E88E5", rgb: [0, 80, 255] },
+};
+const COLOR_KEYS = Object.keys(COLORS);
+// type: what players answer. tol: years allowed. steal: exact year lets you remove an opponent's cross
+const CATEGORIES = {
+  beginner: {
+    yellow: { name: "4 years up or down", type: "year", tol: 4, steal: true },
+    green:  { name: "Group or solo artist", type: "solo" },
+    pink:   { name: "Before 2000?", type: "before2000" },
+    purple: { name: "Decade", type: "decade" },
+    blue:   { name: "2 years up or down", type: "year", tol: 2, steal: true },
+  },
+  expert: {
+    yellow: { name: "Name of the group or singer", type: "artist" },
+    green:  { name: "Song title", type: "title" },
+    pink:   { name: "Exact year", type: "year", tol: 0 },
+    purple: { name: "Decade", type: "decade" },
+    blue:   { name: "3 years up or down", type: "year", tol: 3 },
+  },
+};
+const TRUTH_FIELD = { year: "year", before2000: "year", decade: "year", solo: "solo", title: "title", artist: "artist" };
+
+/* ---------------- Helpers ---------------- */
+const id = () => crypto.randomBytes(6).toString("hex");
+const rand = n => crypto.randomInt(n);
+function shuffle(a) { for (let i = a.length - 1; i > 0; i--) { const j = rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+
+function lines(g) {
+  const L = [];
+  for (let r = 0; r < 5; r++) L.push([0, 1, 2, 3, 4].map(c => [r, c]));
+  for (let c = 0; c < 5; c++) L.push([0, 1, 2, 3, 4].map(r => [r, c]));
+  L.push([0, 1, 2, 3, 4].map(i => [i, i]));
+  L.push([0, 1, 2, 3, 4].map(i => [i, 4 - i]));
+  return L;
+}
+const LINES = lines();
+
+function makeCard() {
+  for (;;) {
+    const cells = shuffle(COLOR_KEYS.flatMap(k => [k, k, k, k, k]));
+    const g = [0, 1, 2, 3, 4].map(r => cells.slice(r * 5, r * 5 + 5));
+    const ok = LINES.every(l => COLOR_KEYS.every(k => l.filter(([r, c]) => g[r][c] === k).length <= 3));
+    if (ok) return g;
+  }
+}
+const emptyMarks = () => [0, 1, 2, 3, 4].map(() => [false, false, false, false, false]);
+function bingoLine(marks) { return LINES.find(l => l.every(([r, c]) => marks[r][c])) || null; }
+
+function norm(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "")
+    .replace(/\(.*?\)|\[.*?\]/g, " ")
+    .replace(/\s-\s.*$/, " ")
+    .replace(/\b(feat|ft|featuring|with)\b.*$/, " ")
+    .replace(/&/g, " and ")
+    .replace(/^\s*the\s+/, "")
+    .replace(/[^a-z0-9]/g, "");
+}
+function lev(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++)
+    for (let j = 1; j <= b.length; j++)
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  return d[a.length][b.length];
+}
+function fuzzy(ans, truth) {
+  const a = norm(ans), t = norm(truth);
+  if (!a || !t) return false;
+  if (a === t) return true;
+  if (Math.min(a.length, t.length) >= 4 && (a.includes(t) || t.includes(a))) return true;
+  return 1 - lev(a, t) / Math.max(a.length, t.length) >= 0.75;
+}
+
+function judge(cat, ans, truth) {
+  if (ans == null || ans === "") return false;
+  const y = Number(truth.year);
+  switch (cat.type) {
+    case "year": return Number.isFinite(y) && Math.abs(Number(ans) - y) <= cat.tol;
+    case "before2000": return Number.isFinite(y) && ans === (y < 2000 ? "yes" : "no");
+    case "decade": return Number.isFinite(y) && Number(ans) === Math.floor(y / 10) * 10;
+    case "solo": return ans === truth.solo;
+    case "title": return fuzzy(ans, truth.title);
+    case "artist": return fuzzy(ans, truth.artist);
+  }
+  return false;
+}
+
+/* ---------------- State ---------------- */
+function mergeSettings(saved = {}) {
+  const d = {
+    timer: 60, fair: false,
+    lights: { enabled: true, blink: true, timesup: true, rooms: [], pick: {} },
+    music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt"], decades: [1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haName: "" },
+  };
+  return Object.assign({}, d, saved, { lights: Object.assign({}, d.lights, saved.lights), music: Object.assign({}, d.music, saved.music) });
+}
+function freshGame(mode = "beginner", keep = {}) {
+  return {
+    id: id(), mode, phase: "lobby", // lobby | ready | spinning | answering | locked | reveal | over
+    type: keep.type || "bingo",     // bingo | timeline
+    target: 10, turn: 0, tl: null,
+    players: keep.players || {},
+    round: null, roundNo: 0, winners: [],
+    tally: Object.fromEntries(COLOR_KEYS.map(k => [k, 0])),
+    bag: [],
+    settings: mergeSettings(keep.settings),
+  };
+}
+let game = freshGame();
+try {
+  if (fs.existsSync(SAVE_FILE)) {
+    const saved = JSON.parse(fs.readFileSync(SAVE_FILE, "utf8"));
+    game = Object.assign(freshGame(), saved, { settings: mergeSettings(saved.settings) });
+    for (const p of Object.values(game.players)) p.connected = false;
+    if (["spinning", "answering"].includes(game.phase)) game.phase = "locked";
+    if (["placing", "challenge"].includes(game.phase)) game.phase = "judge";
+  }
+} catch (e) { console.warn("Could not load saved game:", e.message); }
+
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    fs.writeFile(SAVE_FILE, JSON.stringify(game), e => e && console.warn("save failed", e.message));
+  }, 300);
+}
+
+function cat() { return game.round ? CATEGORIES[game.mode][game.round.color] : null; }
+
+/* ---------------- Views (what each screen gets) ---------------- */
+function playerPublic(p, reveal) {
+  return {
+    pid: p.pid, name: p.name, connected: p.connected, card: p.card, marks: p.marks,
+    answered: p.answer != null && p.answer !== "",
+    answer: reveal ? p.answer : undefined,
+    correct: reveal ? !!p.correct : undefined,
+    exact: reveal ? !!p.exact : undefined,
+    pendingMark: !!(p.pendingMarks && p.pendingMarks.length), pendingColors: (p.pendingMarks || []).map(x => x.color),
+    pendingSteal: !!p.pendingSteal,
+    timeline: p.timeline, tokens: p.tokens,
+  };
+}
+function baseView(reveal) {
+  const c = cat();
+  return {
+    phase: game.phase, mode: game.mode, roundNo: game.roundNo, winners: game.winners,
+    tally: game.tally, settings: { timer: game.settings.timer, fair: game.settings.fair },
+    round: game.round ? {
+      color: game.round.color, hex: COLORS[game.round.color].hex, category: c,
+      endsAt: game.round.endsAt, spinStart: game.round.spinStart,
+      truth: reveal ? game.round.truth : undefined,
+      song: reveal && game.round.song ? { title: game.round.song.title, artist: game.round.song.artist, year: game.round.song.year, src: game.round.song.src, playlist: game.round.song.playlist } : undefined,
+      hasSong: !!(game.round.song),
+    } : null,
+    colors: COLORS, categories: CATEGORIES,
+    type: game.type, target: game.target,
+    tl: tlView(),
+    serverNow: Date.now(),
+  };
+}
+function tvView() {
+  const reveal = ["locked", "reveal", "over"].includes(game.phase);
+  const v = baseView(true);
+  v.players = Object.values(game.players).map(p => Object.assign(playerPublic(p, true), { answer: reveal ? p.answer : undefined }));
+  v.lightsConfigured = !!(HA_URL && HA_TOKEN);
+  v.lights = game.settings.lights;
+  v.pinRequired = !!HOST_PIN;
+  const pool = songPool();
+  v.music = Object.assign({}, game.settings.music, {
+    configured: spotify.configured(), connected: spotify.connected(), redirectUri: spotify.redirectUri, haConfigured: !!(HA_URL && HA_TOKEN),
+    poolSize: pool.length, unplayed: pool.filter(s => !played.has(songKey(s))).length,
+    genreNames: GENRES, decadeList: DECADES, builtinCount: BUILTIN.length,
+    imported: Object.entries(playlists).map(([pid, p]) => ({ id: pid, name: p.name, count: p.tracks.length })),
+  });
+  return v;
+}
+function phoneView(pid) {
+  const reveal = ["reveal", "over"].includes(game.phase);
+  const v = baseView(reveal);
+  const me = game.players[pid];
+  v.me = me ? Object.assign(playerPublic(me, true), { answer: me.answer }) : null;
+  v.players = Object.values(game.players).map(p => playerPublic(p, reveal));
+  return v;
+}
+
+/* ---------------- Networking ---------------- */
+const app = express();
+app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
+app.get("/tv", (req, res) => res.sendFile(path.join(__dirname, "public", "tv.html")));
+app.get("/qr", async (req, res) => {
+  const url = PUBLIC_URL || String(req.query.u || "");
+  if (!/^https?:\/\//.test(url)) return res.status(400).end();
+  res.type("svg").send(await QRCode.toString(url, { type: "svg", margin: 1, color: { dark: "#000", light: "#fff" } }));
+});
+app.get("/spotify/callback", async (req, res) => {
+  try {
+    await spotify.exchange(req.originalUrl);
+    broadcast();
+    res.send('<body style="font:20px system-ui;background:#0b0b12;color:#fff;text-align:center;padding:60px">✅ Spotify connected. You can close this tab.</body>');
+  } catch (e) { res.status(400).send("Spotify connection failed: " + String(e.message).replace(/</g, "&lt;")); }
+});
+app.get("/joinurl", (req, res) => res.json({ url: PUBLIC_URL || null }));
+
+const server = http.createServer(app);
+const wss = new WebSocketServer({ server, path: "/ws" });
+
+function send(ws, msg) { if (ws.readyState === 1) ws.send(JSON.stringify(msg)); }
+function broadcast() {
+  for (const ws of wss.clients) {
+    if (ws.role === "tv") send(ws, { t: "state", s: tvView() });
+    else if (ws.role === "player") send(ws, { t: "state", s: phoneView(ws.pid) });
+  }
+  save();
+}
+function toTV(msg) { for (const ws of wss.clients) if (ws.role === "tv") send(ws, msg); }
+
+/* ---------------- Game actions ---------------- */
+let timer = null;
+function clearRoundTimer() { clearTimeout(timer); timer = null; }
+
+function pickColor() {
+  if (!game.settings.fair) return COLOR_KEYS[rand(5)];
+  if (!game.bag.length) game.bag = shuffle([...COLOR_KEYS]);
+  return game.bag.pop();
+}
+
+function spin() {
+  if (!["ready", "reveal", "lobby"].includes(game.phase) || !Object.keys(game.players).length) return;
+  clearRoundTimer();
+  for (const p of Object.values(game.players)) {
+    Object.assign(p, { answer: null, correct: false, exact: false, roundMark: null });
+    p.pendingMarks = (p.pendingMarks || []).filter(x => hasOpen(p, x.color));   // owed squares carry over
+  }
+  const color = pickColor();
+  game.roundNo++;
+  game.round = { color, spinStart: Date.now(), endsAt: null, truth: {} };
+  if (musicOn()) {
+    const song = pickSong();
+    if (song) { game.round.song = song; playSong(song); }
+    else toTV({ t: "toast", msg: "No songs match your pool settings" });
+  }
+  game.phase = "spinning";
+  broadcast();
+  timer = setTimeout(() => {
+    game.tally[color]++;
+    game.phase = "answering";
+    game.round.endsAt = Date.now() + game.settings.timer * 1000;
+    lights.land(COLORS[color].rgb);
+    broadcast();
+    timer = setTimeout(() => lock(true), game.settings.timer * 1000);
+  }, 2300);
+}
+
+function lock(timesUp) {
+  if (game.phase !== "answering") return;
+  clearRoundTimer();
+  game.phase = "locked";
+  if (timesUp) { toTV({ t: "timesup" }); lights.timesUp(COLORS[game.round.color].rgb); }
+  const song = game.round.song;
+  if (song) {
+    const c = cat(), field = TRUTH_FIELD[c.type];
+    const val = field === "year" ? song.year : field === "solo" ? song.solo : song[field];
+    if (val) return setTimeout(() => reveal({ [field]: val }, true), timesUp ? 1500 : 300);
+  }
+  broadcast();
+}
+
+function hasOpen(p, color) { return p.card.some((row, r) => row.some((k, c) => k === color && !p.marks[r][c])); }
+
+function reveal(truth, auto) {
+  if (!["locked", "reveal"].includes(game.phase)) return;
+  const song = game.round.song;
+  if (song && !auto) {   // host corrected the answer: remember it for next time
+    if (truth.year && Number(truth.year) !== song.year) { song.year = Number(truth.year); yearFix[songKey(song)] = song.year; writeJSON("yearfix.json", yearFix); }
+    if (truth.solo) song.solo = truth.solo;
+    if (truth.title) song.title = truth.title;
+    if (truth.artist) song.artist = truth.artist;
+  }
+  const c = cat();
+  const field = TRUTH_FIELD[c.type];
+  const val = field === "year" ? String(truth.year || "").trim() : String(truth[field] || "").trim();
+  if (!val) return;
+  game.round.truth = { [field]: field === "year" ? Number(val) : val };
+  for (const p of Object.values(game.players)) {
+    p.correct = judge(c, p.answer, game.round.truth);
+    p.exact = !!(c.steal && c.type === "year" && p.correct && Number(p.answer) === Number(game.round.truth.year));
+    applyResult(p);
+  }
+  game.phase = "reveal";
+  broadcast();
+}
+
+function applyResult(p) {
+  const color = game.round.color;
+  if (p.correct) {
+    p.pendingMarks = p.pendingMarks || [];
+    if (!p.roundMark && !p.pendingMarks.some(x => x.round === game.roundNo) && hasOpen(p, color)) p.pendingMarks.push({ color, round: game.roundNo });
+    if (p.exact && p.stealRound !== game.roundNo && Object.keys(game.players).length > 1) { p.pendingSteal = true; p.stealRound = game.roundNo; }
+  } else {
+    p.pendingMarks = (p.pendingMarks || []).filter(x => x.round !== game.roundNo);
+    if (p.stealRound === game.roundNo && p.pendingSteal) { p.pendingSteal = false; p.stealRound = null; }
+    if (p.roundMark) { p.marks[p.roundMark.r][p.roundMark.c] = false; p.roundMark = null; }
+  }
+}
+
+function override(pid, correct) {
+  const p = game.players[pid];
+  if (!p || game.phase !== "reveal") return;
+  p.correct = !!correct;
+  if (!p.correct) p.exact = false;
+  applyResult(p);
+  broadcast();
+}
+
+function mark(pid, r, c) {
+  const p = game.players[pid];
+  const owed = p && (p.pendingMarks || []);
+  if (!p || !owed.length || game.phase === "lobby") return;
+  const idx = owed.findIndex(x => x.color === p.card[r]?.[c]);
+  if (idx < 0 || p.marks[r][c]) return;
+  const [used] = owed.splice(idx, 1);
+  p.marks[r][c] = true;
+  if (used.round === game.roundNo) p.roundMark = { r, c };
+  checkBingo(p);
+  broadcast();
+}
+
+function steal(pid, target, r, c) {
+  const p = game.players[pid], o = game.players[target];
+  if (!p || !o || !p.pendingSteal || pid === target || !o.marks[r]?.[c] || game.phase === "lobby") return;
+  o.marks[r][c] = false;
+  if (o.roundMark && o.roundMark.r === r && o.roundMark.c === c) o.roundMark = null;
+  p.pendingSteal = false;
+  toTV({ t: "steal", by: p.name, from: o.name });
+  broadcast();
+}
+
+function checkBingo(p) {
+  const line = bingoLine(p.marks);
+  if (line && !game.winners.some(w => w.pid === p.pid)) {
+    game.winners.push({ pid: p.pid, name: p.name, line });
+    game.phase = "over";
+    toTV({ t: "bingo", name: p.name });
+  }
+}
+
+function nextRound(force) {
+  if (game.phase !== "reveal") return;
+  const waiting = Object.values(game.players).filter(p => p.connected && ((p.pendingMarks || []).length || p.pendingSteal));
+  if (waiting.length && !force) return toTV({ t: "toast", msg: "Waiting for " + waiting.map(p => p.name).join(", ") });
+  // anything not used by now is lost — no saving squares for later
+  for (const p of Object.values(game.players)) { p.pendingMarks = []; p.pendingSteal = false; }
+  // owed squares and steals stay until the player uses them
+  game.phase = "ready";
+  game.round = null;
+  broadcast();
+}
+
+function newGame(mode, type) {
+  clearRoundTimer(); clearTlTimer();
+  type = type || game.type;
+  const players = {};
+  for (const p of Object.values(game.players)) players[p.pid] = { pid: p.pid, name: p.name, connected: p.connected, card: makeCard(), marks: emptyMarks() };
+  game = freshGame(mode || game.mode, { players, settings: game.settings, type });
+  if (type === "timeline") for (const p of Object.values(game.players)) tlSetup(p);
+  broadcast();
+}
+
+function joinPlayer(name, pid) {
+  name = String(name || "").trim().slice(0, 20);
+  if (pid && game.players[pid]) return game.players[pid];
+  if (!name) return null;
+  const p = { pid: id(), name, connected: true, card: makeCard(), marks: emptyMarks() };
+  game.players[p.pid] = p;
+  if (game.type === "timeline") tlSetup(p);
+  return p;
+}
+
+/* ---------------- Timeline game (classic Hitster) ---------------- */
+const TL_START_TOKENS = 2, TL_MAX_TOKENS = 5, TL_CHALLENGE_SECS = 20;
+let tlTimer = null;
+function clearTlTimer() { clearTimeout(tlTimer); tlTimer = null; }
+
+function drawCard() {
+  const s = pickSong() || (() => { const b = BUILTIN[rand(BUILTIN.length)]; return Object.assign({}, b, { year: songYear(b) }); })();
+  return s;
+}
+const cardOf = s => ({ year: s.year, title: s.title, artist: s.artist });
+function tlInsert(p, card) {
+  p.timeline.push(card);
+  p.timeline.sort((a, b) => a.year - b.year);
+}
+function tlSetup(p) {
+  p.timeline = []; p.tokens = TL_START_TOKENS;
+  tlInsert(p, cardOf(drawCard()));
+}
+function slotOk(timeline, slot, y) {
+  if (slot == null || slot < 0 || slot > timeline.length) return false;
+  const before = timeline[slot - 1], after = timeline[slot];
+  return (!before || before.year <= y) && (!after || y <= after.year);
+}
+const turnOrder = () => Object.keys(game.players);
+const activePid = () => { const o = turnOrder(); return o.length ? o[game.turn % o.length] : null; };
+
+function tlView() {
+  if (game.type !== "timeline") return null;
+  const t = game.tl, reveal = ["reveal", "over"].includes(game.phase);
+  return {
+    turnPid: activePid(), phase: game.phase,
+    hasSong: !!(t && t.song), endsAt: t && t.endsAt,
+    slot: t && t.locked ? t.slot : null, locked: !!(t && t.locked),
+    challenges: t ? t.challenges.map(c => ({ pid: c.pid, name: game.players[c.pid] ? game.players[c.pid].name : "?", slot: c.slot })) : [],
+    song: reveal && t && t.card ? t.card : null,
+    guess: reveal && t ? t.guess : null,
+    result: reveal && t ? t.result : null,
+  };
+}
+
+function tlPlay() {
+  if (game.type !== "timeline" || !["ready", "lobby"].includes(game.phase) || !activePid()) return;
+  clearTlTimer();
+  game.roundNo++;
+  game.tl = { song: null, slot: null, locked: false, guess: { title: "", artist: "" }, challenges: [], endsAt: null, card: null, result: null };
+  if (musicOn()) {
+    const song = pickSong();
+    if (song) { game.tl.song = song; playSong(song); } else toTV({ t: "toast", msg: "No songs match your pool settings" });
+  }
+  tlStartPlacing();
+}
+function tlStartPlacing() {
+  game.phase = "placing";
+  game.tl.endsAt = Date.now() + game.settings.timer * 1000;
+  clearTlTimer();
+  tlTimer = setTimeout(() => tlLock(true), game.settings.timer * 1000);
+  broadcast();
+}
+function tlLock(timesUp) {
+  if (game.phase !== "placing") return;
+  clearTlTimer();
+  game.tl.locked = true;
+  if (timesUp) toTV({ t: "timesup" });
+  const canChallenge = Object.values(game.players).some(p => p.pid !== activePid() && p.connected && p.tokens > 0);
+  if (game.tl.slot != null && canChallenge) {
+    game.phase = "challenge";
+    game.tl.endsAt = Date.now() + TL_CHALLENGE_SECS * 1000;
+    tlTimer = setTimeout(tlEndChallenge, TL_CHALLENGE_SECS * 1000);
+    broadcast();
+  } else tlEndChallenge();
+}
+function tlEndChallenge() {
+  if (!["challenge", "placing"].includes(game.phase)) return;
+  clearTlTimer();
+  game.phase = "judge";
+  const s = game.tl.song;
+  if (s) return tlReveal({ year: s.year, title: s.title, artist: s.artist }, true);
+  broadcast();   // host types the year / title / artist
+}
+function tlReveal(truth, auto) {
+  if (!["judge", "reveal"].includes(game.phase)) return;
+  const t = game.tl, y = Number(truth.year);
+  if (!Number.isFinite(y) || y < 1000) return;
+  const owner = game.players[activePid()];
+  // re-judging: undo the previous result first
+  if (t.result) {
+    const prevOwner = game.players[t.result.winnerPid];
+    if (prevOwner && t.card) { const i = prevOwner.timeline.indexOf(t.cardRef); if (i >= 0) prevOwner.timeline.splice(i, 1); }
+    if (t.result.token && owner) owner.tokens = Math.max(0, owner.tokens - 1);
+    game.winners = game.winners.filter(w => w.pid !== t.result.winnerPid || w.round !== game.roundNo);
+  }
+  if (t.song && !auto && y !== t.song.year) { yearFix[songKey(t.song)] = y; writeJSON("yearfix.json", yearFix); }
+  t.card = { year: y, title: truth.title || (t.song && t.song.title) || "", artist: truth.artist || (t.song && t.song.artist) || "" };
+  let winnerPid = null;
+  if (owner && slotOk(owner.timeline, t.slot, y)) winnerPid = owner.pid;
+  else {
+    const c = t.challenges.find(c => owner && slotOk(owner.timeline, c.slot, y));
+    if (c) winnerPid = c.pid;
+  }
+  let token = false;
+  if (owner && t.card.title && t.card.artist && fuzzy(t.guess.title, t.card.title) && fuzzy(t.guess.artist, t.card.artist) && owner.tokens < TL_MAX_TOKENS) { owner.tokens++; token = true; }
+  t.cardRef = null;
+  if (winnerPid) { const w = game.players[winnerPid]; t.cardRef = Object.assign({}, t.card); tlInsert(w, t.cardRef); }
+  t.result = { winnerPid, winnerName: winnerPid ? game.players[winnerPid].name : null, activeCorrect: winnerPid === activePid(), token,
+               correctSlot: owner ? owner.timeline.filter(c => c !== t.cardRef && c.year < y).length : null };
+  game.phase = "reveal";
+  if (winnerPid) lights.land(COLORS.green.rgb); else lights.timesUp(COLORS.pink.rgb);
+  tlCheckWin();
+  broadcast();
+}
+function tlCheckWin() {
+  const done = Object.values(game.players).filter(p => p.timeline && p.timeline.length >= game.target);
+  if (done.length) {
+    for (const p of done) if (!game.winners.some(w => w.pid === p.pid)) game.winners.push({ pid: p.pid, name: p.name, round: game.roundNo });
+    game.phase = "over"; clearTlTimer();
+    toTV({ t: "bingo", name: done.map(p => p.name).join(" & ") });
+  }
+}
+function tlNext() {
+  if (game.phase !== "reveal") return;
+  game.turn = (game.turn + 1) % Math.max(1, turnOrder().length);
+  // skip players who are away
+  for (let i = 0; i < turnOrder().length && !game.players[activePid()].connected; i++) game.turn = (game.turn + 1) % turnOrder().length;
+  game.tl = null; game.phase = "ready";
+  broadcast();
+}
+function tlPlayerMsg(p, m) {
+  const isActive = p.pid === activePid(), t = game.tl;
+  if (m.t === "tlPlace" && isActive && game.phase === "placing") { const n = p.timeline.length; t.slot = Math.max(0, Math.min(n, Number(m.slot))); broadcast(); }
+  else if (m.t === "tlGuess" && isActive && game.phase === "placing") { t.guess = { title: String(m.title || "").slice(0, 80), artist: String(m.artist || "").slice(0, 80) }; }
+  else if (m.t === "tlLock" && isActive && game.phase === "placing" && t.slot != null) tlLock(false);
+  else if (m.t === "tlChallenge" && !isActive && game.phase === "challenge" && p.tokens > 0) {
+    const slot = Number(m.slot), owner = game.players[activePid()];
+    if (!owner || slot < 0 || slot > owner.timeline.length || slot === t.slot || t.challenges.some(c => c.pid === p.pid || c.slot === slot)) return;
+    p.tokens--; t.challenges.push({ pid: p.pid, slot });
+    toTV({ t: "toast", msg: `HITSTER! ${p.name} challenges` });
+    const left = Object.values(game.players).filter(x => x.pid !== owner.pid && x.connected && x.tokens > 0 && !t.challenges.some(c => c.pid === x.pid));
+    if (!left.length) tlEndChallenge(); else broadcast();
+  }
+  else if (m.t === "tlSkip" && isActive && game.phase === "placing" && p.tokens > 0) {
+    p.tokens--;
+    if (musicOn()) { const song = pickSong(); if (song) { t.song = song; playSong(song); } }
+    t.slot = null; t.guess = { title: "", artist: "" };
+    toTV({ t: "toast", msg: `${p.name} skipped the song (1 token)` });
+    tlStartPlacing();
+  }
+  else if (m.t === "tlBuy" && isActive && ["ready", "placing"].includes(game.phase) && p.tokens >= 3) {
+    p.tokens -= 3; const c = cardOf(drawCard()); tlInsert(p, c);
+    toTV({ t: "toast", msg: `${p.name} bought a card: ${c.title} (${c.year})` });
+    tlCheckWin(); broadcast();
+  }
+}
+
+/* ---------------- Hue lights via Home Assistant ---------------- */
+const lights = (() => {
+  const ROOMS = ["Kitchen", "Family Room", "Pool", "Dining Room"];
+  const DEFAULT_ONLY = { "dining room": /chandelier/i };
+  const EXCLUDE = /pendant|under.?cabinet|under.?cabinte|\bfan\b|patio|pentair/i;
+  const COLOR_MODES = ["hs", "xy", "rgb", "rgbw", "rgbww"];
+  let run = 0, snapshot = false, roomData = [];
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const on = () => HA_URL && HA_TOKEN && game.settings.lights.enabled && game.settings.lights.rooms.length;
+
+  async function ha(p, body) {
+    const res = await fetch(HA_URL + p, { method: "POST", headers: { Authorization: "Bearer " + HA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    if (!res.ok) throw new Error("HA " + res.status);
+    return (res.headers.get("content-type") || "").includes("json") ? res.json() : res.text();
+  }
+  async function loadRooms() {
+    const want = JSON.stringify(ROOMS.map(r => r.toLowerCase()));
+    const t = `{% set ns = namespace(out=[]) %}{% for a in areas() %}{% if (area_name(a) | lower) in ${want} %}{% set ls = namespace(l=[]) %}{% for e in area_entities(a) | select('match','light\\\\.') %}{% set fn = (state_attr(e,'friendly_name') or e) | lower %}{% if not state_attr(e,'is_hue_group') and state_attr(e,'entity_id') is none and state_attr(e,'hue_type') is none and 'entertainment' not in fn and 'entertainment' not in e %}{% set ls.l = ls.l + [{'id': e, 'name': state_attr(e,'friendly_name') or e, 'modes': state_attr(e,'supported_color_modes')}] %}{% endif %}{% endfor %}{% if ls.l %}{% set ns.out = ns.out + [{'id': a, 'name': area_name(a), 'lights': ls.l}] %}{% endif %}{% endif %}{% endfor %}{{ ns.out | tojson }}`;
+    const idx = n => ROOMS.findIndex(r => r.toLowerCase() === n.toLowerCase());
+    roomData = JSON.parse(await ha("/api/template", { template: t }))
+      .map(r => Object.assign(r, { lights: r.lights.filter(l => !EXCLUDE.test(l.name) && !EXCLUDE.test(l.id) && (!Array.isArray(l.modes) || l.modes.some(m => COLOR_MODES.includes(m)))) }))
+      .filter(r => r.lights.length).sort((a, b) => idx(a.name) - idx(b.name));
+    return { rooms: roomData, missing: ROOMS.filter(n => !roomData.some(r => r.name.toLowerCase() === n.toLowerCase())) };
+  }
+  function pickedIn(room) {
+    const valid = room.lights.map(l => l.id), pick = game.settings.lights.pick || {};
+    if (pick[room.id]) return pick[room.id].filter(x => valid.includes(x));
+    const only = DEFAULT_ONLY[room.name.toLowerCase()];
+    if (only) { const m = room.lights.filter(l => only.test(l.name) || only.test(l.id)).map(l => l.id); if (m.length) return m; }
+    return valid;
+  }
+  async function selected() {
+    if (!roomData.length) await loadRooms();
+    const ents = [...new Set(roomData.filter(r => game.settings.lights.rooms.includes(r.id)).flatMap(pickedIn))];
+    if (!ents.length) return [];
+    return JSON.parse(await ha("/api/template", { template: `{{ ${JSON.stringify(ents)} | reject('is_state','unavailable') | list | tojson }}` }));
+  }
+  const set = (e, rgb, bri) => ha("/api/services/light/turn_on", Object.assign({ entity_id: e, brightness_pct: bri, transition: 0 }, rgb ? { rgb_color: rgb } : {}));
+  async function blink(e, rgb, n, onMs, offMs, my) {
+    for (let i = 0; i < n; i++) {
+      if (my !== run) return; await set(e, rgb, 100); await sleep(onMs);
+      if (my !== run) return; await set(e, null, 5); await sleep(offMs);
+    }
+  }
+  let last = [];
+  async function effect(rgb, flashRgb, n, onMs, offMs) {
+    if (!on()) return;
+    const my = ++run;
+    try {
+      const e = await selected(); last = e;
+      if (!e.length) return;
+      if (!snapshot) { await ha("/api/services/scene/create", { scene_id: "music_bingo_before", snapshot_entities: e }); snapshot = true; }
+      if (flashRgb) await blink(e, flashRgb, n, onMs, offMs, my);
+      if (my === run) await set(e, rgb, 100);
+    } catch (err) { console.warn("lights:", err.message); }
+  }
+  return {
+    loadRooms, pickedIn,
+    land: rgb => effect(rgb, game.settings.lights.blink ? rgb : null, 3, 400, 300),
+    timesUp: rgb => game.settings.lights.timesup && effect(rgb, [255, 0, 0], 4, 350, 250),
+    async test() { const e = await selected(); const my = ++run; for (const k of COLOR_KEYS) { if (my !== run) break; await set(e, COLORS[k].rgb, 100); await sleep(600); } return e.length; },
+    async restore() { run++; if (!snapshot) return false; await ha("/api/services/scene/turn_on", { entity_id: "scene.music_bingo_before" }); snapshot = false; return true; },
+    resetSnapshot() { snapshot = false; },
+  };
+})();
+
+/* ---------------- Message handling ---------------- */
+wss.on("connection", ws => {
+  ws.on("message", async raw => {
+    let m; try { m = JSON.parse(raw); } catch { return; }
+
+    if (m.t === "hello") {
+      if (m.role === "tv") {
+        if (HOST_PIN && m.pin !== HOST_PIN) return send(ws, { t: "pin" });
+        ws.role = "tv"; send(ws, { t: "state", s: tvView() });
+      } else {
+        ws.role = "player";
+        const p = joinPlayer(m.name, m.pid);
+        if (!p) return send(ws, { t: "needname" });
+        ws.pid = p.pid; p.connected = true;
+        send(ws, { t: "joined", pid: p.pid });
+        broadcast();
+      }
+      return;
+    }
+
+    if (ws.role === "player") {
+      const p = game.players[ws.pid]; if (!p) return;
+      if (String(m.t).startsWith("tl")) { if (game.type === "timeline") tlPlayerMsg(p, m); return; }
+      if (m.t === "answer" && game.phase === "answering") {
+        p.answer = m.value == null ? null : String(m.value).slice(0, 80);
+        broadcast();
+        const active = Object.values(game.players).filter(x => x.connected);
+        if (active.length && active.every(x => x.answer != null && x.answer !== "")) toTV({ t: "allin" });
+      }
+      else if (m.t === "mark") mark(ws.pid, m.r, m.c);
+      else if (m.t === "steal") steal(ws.pid, m.target, m.r, m.c);
+      else if (m.t === "skipSteal") { p.pendingSteal = false; broadcast(); }
+      else if (m.t === "leave") { delete game.players[ws.pid]; ws.pid = null; broadcast(); }
+      return;
+    }
+
+    if (ws.role !== "tv") return;
+    switch (m.t) {
+      case "spin": if (game.type === "bingo") spin(); break;
+      case "lock": lock(false); break;
+      case "reveal": reveal(m.truth || {}); break;
+      case "override": override(m.pid, m.correct); break;
+      case "next": nextRound(!!m.force); break;
+      case "newgame": newGame(m.mode, m.gameType); break;
+      case "start": if (game.phase === "lobby") { game.phase = "ready"; broadcast(); } break;
+      case "gameType": if (game.phase === "lobby" && ["bingo", "timeline"].includes(m.gameType) && m.gameType !== game.type) newGame(game.mode, m.gameType); break;
+      case "target": game.target = Math.max(3, Math.min(20, Number(m.target) || 10)); broadcast(); break;
+      case "tlPlay": tlPlay(); break;
+      case "tlLockNow": tlLock(false); break;
+      case "tlEndChallenge": tlEndChallenge(); break;
+      case "tlReveal": tlReveal(m.truth || {}); break;
+      case "tlNext": tlNext(); break;
+      case "tlToken": {   // host overrides the naming token for this round
+        const t = game.tl, owner = game.players[activePid()];
+        if (t && t.result && owner && ["reveal", "over"].includes(game.phase)) {
+          if (m.grant && !t.result.token && owner.tokens < TL_MAX_TOKENS) { owner.tokens++; t.result.token = true; }
+          else if (!m.grant && t.result.token) { owner.tokens = Math.max(0, owner.tokens - 1); t.result.token = false; }
+          broadcast();
+        }
+        break;
+      }
+      case "tokenAdjust": { const p = game.players[m.pid]; if (p && typeof p.tokens === "number") { p.tokens = Math.max(0, Math.min(TL_MAX_TOKENS, p.tokens + (m.delta > 0 ? 1 : -1))); broadcast(); } break; }
+      case "tlTurn": if (game.phase === "ready" && game.players[m.pid]) { game.turn = turnOrder().indexOf(m.pid); broadcast(); } break;
+      case "mode": if (["lobby", "ready"].includes(game.phase) && CATEGORIES[m.mode]) { game.mode = m.mode; broadcast(); } break;
+      case "kick": delete game.players[m.pid]; broadcast(); break;
+      case "settings":
+        if (m.timer) game.settings.timer = Math.max(10, Math.min(300, Number(m.timer) || 60));
+        if (typeof m.fair === "boolean") { game.settings.fair = m.fair; game.bag = []; }
+        if (m.lights) { Object.assign(game.settings.lights, m.lights); lights.resetSnapshot(); }
+        broadcast(); break;
+      case "lightsRooms":
+        try { const r = await lights.loadRooms(); send(ws, { t: "lightsRooms", rooms: r.rooms.map(x => Object.assign({}, x, { picked: lights.pickedIn(x) })), missing: r.missing }); }
+        catch (e) { send(ws, { t: "lightsRooms", error: e.message }); }
+        break;
+      case "lightsTest":
+        try { send(ws, { t: "toast", msg: `Tested ${await lights.test()} lights` }); } catch (e) { send(ws, { t: "toast", msg: "Light test failed: " + e.message }); }
+        break;
+      case "musicSettings": {
+        const mm = game.settings.music;
+        for (const k of ["source", "builtin", "genres", "decades", "playlists", "deviceId", "deviceName", "startSec", "player", "haEntity", "haName"]) if (k in m) mm[k] = m[k];
+        broadcast(); break;
+      }
+      case "spotifyAuthUrl":
+        if (!spotify.configured()) send(ws, { t: "toast", msg: "Add SPOTIFY_CLIENT_ID and SPOTIFY_CLIENT_SECRET to the container first" });
+        else send(ws, { t: "spotifyAuthUrl", url: spotify.authUrl(), redirectUri: spotify.redirectUri });
+        break;
+      case "spotifyCode":
+        try { await spotify.exchange(m.text); send(ws, { t: "toast", msg: "Spotify connected" }); broadcast(); }
+        catch (e) { send(ws, { t: "toast", msg: "Spotify: " + e.message }); }
+        break;
+      case "spotifyDisconnect": spotify.disconnect(); broadcast(); break;
+      case "spotifyDevices":
+        try { send(ws, { t: "spotifyDevices", devices: await spotify.devices() }); }
+        catch (e) { send(ws, { t: "spotifyDevices", error: e.message }); }
+        break;
+      case "spotifyPlaylists":
+        try { send(ws, { t: "spotifyPlaylists", playlists: await spotify.myPlaylists() }); }
+        catch (e) { send(ws, { t: "spotifyPlaylists", error: e.message }); }
+        break;
+      case "importPlaylist":
+        try {
+          const tracks = await spotify.playlistTracks(m.id);
+          playlists[m.id] = { name: String(m.name || "Playlist").slice(0, 80), tracks };
+          writeJSON("playlists.json", playlists);
+          const mm = game.settings.music; if (!mm.playlists.includes(m.id)) mm.playlists.push(m.id);
+          send(ws, { t: "toast", msg: `Imported ${tracks.length} songs from ${playlists[m.id].name}` });
+          broadcast();
+        } catch (e) { send(ws, { t: "toast", msg: "Import failed: " + e.message }); }
+        break;
+      case "removePlaylist":
+        delete playlists[m.id]; writeJSON("playlists.json", playlists);
+        game.settings.music.playlists = game.settings.music.playlists.filter(x => x !== m.id);
+        broadcast(); break;
+      case "resetPlayed": played = new Set(); writeJSON("played.json", []); send(ws, { t: "toast", msg: "Played list cleared" }); broadcast(); break;
+      case "musicPause": if (musicOn()) (viaHA() ? haPlayer("media_pause") : spotify.pause(device())).catch(e => send(ws, { t: "toast", msg: e.message })); break;
+      case "musicResume": if (musicOn()) (viaHA() ? haPlayer("media_play") : spotify.resume(device())).catch(e => send(ws, { t: "toast", msg: e.message })); break;
+      case "haPlayers":
+        try {
+          const t = `{% set ns = namespace(out=[]) %}{% for s in states.media_player %}{% set ns.out = ns.out + [{'id': s.entity_id, 'name': s.attributes.friendly_name or s.entity_id, 'state': s.state}] %}{% endfor %}{{ ns.out | sort(attribute='name') | tojson }}`;
+          send(ws, { t: "haPlayers", players: JSON.parse(await haApi("/api/template", { template: t })) });
+        } catch (e) { send(ws, { t: "haPlayers", error: e.message }); }
+        break;
+      case "musicReplay":
+        if (musicOn() && game.type === "timeline" && game.tl && game.tl.song) playSong(game.tl.song);
+        else if (musicOn() && game.round && game.round.song) playSong(game.round.song);
+        break;
+      case "musicSkip":
+        if (musicOn() && game.type === "timeline" && game.tl && ["placing", "challenge"].includes(game.phase)) {
+          const song = pickSong(); if (song) { game.tl.song = song; playSong(song); broadcast(); }
+        } else if (musicOn() && game.round && ["spinning", "answering", "locked"].includes(game.phase)) {
+          const song = pickSong();
+          if (song) { game.round.song = song; playSong(song); broadcast(); }
+        }
+        break;
+      case "lightsRestore":
+        try { send(ws, { t: "toast", msg: (await lights.restore()) ? "Lights put back" : "Nothing to restore yet" }); } catch (e) { send(ws, { t: "toast", msg: "Restore failed: " + e.message }); }
+        break;
+    }
+  });
+  ws.on("close", () => {
+    if (ws.role === "player" && game.players[ws.pid]) {
+      const still = [...wss.clients].some(c => c !== ws && c.pid === ws.pid && c.readyState === 1);
+      if (!still) { game.players[ws.pid].connected = false; broadcast(); }
+    }
+  });
+});
+
+// keep connections alive through proxies / sleeping phones
+setInterval(() => { for (const ws of wss.clients) if (ws.readyState === 1) ws.ping(); }, 25000);
+
+server.listen(PORT, () => console.log(`Music Bingo on :${PORT}  (TV: /tv, phones: /)`));

@@ -1,0 +1,27 @@
+# Copy to docker-compose.yml and fill in your values (docker-compose.yml is git-ignored)
+services:
+  music-bingo:
+    build: .
+    container_name: music-bingo
+    restart: unless-stopped
+    ports:
+      - "8086:8086"
+    volumes:
+      - ./data:/data
+      - ./public:/app/public
+      - ./server.js:/app/server.js
+      - ./spotify.js:/app/spotify.js
+      - ./songs.txt:/app/songs.txt
+    environment:
+      # Address in the join QR code — your NAS's LAN IP so guests on Wi-Fi can join
+      - PUBLIC_URL=http://NAS-IP:8086
+      # Spotify (from developer.spotify.com → your app → Settings)
+      - SPOTIFY_CLIENT_ID=
+      - SPOTIFY_CLIENT_SECRET=
+      # Must match the Redirect URI saved in your Spotify app exactly
+      - SPOTIFY_REDIRECT_URI=http://127.0.0.1:8086/spotify/callback
+      # Optional: Hue lights through Home Assistant (use HA's IP address)
+      - HA_URL=http://HA-IP:8123
+      - HA_TOKEN=
+      # Optional: PIN needed to open the host screen (/tv)
+      - HOST_PIN=
