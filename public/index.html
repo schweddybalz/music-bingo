@@ -158,9 +158,9 @@
     if (!s.me) { if (pid) { pid = null; try { localStorage.removeItem("mbPid"); } catch (e) {} } showJoin(); return; }
     renderHost(s);
     $("join").hidden = true;
-    if (s.type === "timeline") { $("game").hidden = true; $("tl").hidden = false; $("meName").textContent = s.me.name; renderTL(s, prev); return; }
+    if (s.type === "timeline") { $("game").hidden = true; $("tl").hidden = false; $("meName").textContent = s.me.name; $("meName").style.color = ""; renderTL(s, prev); return; }
     $("tl").hidden = true; $("game").hidden = false;
-    $("meName").textContent = s.me.name;
+    $("meName").textContent = s.me.name; $("meName").style.color = "";
     const me = s.me, r = s.round, cat = r && r.category;
     const banner = $("banner"), msg = $("msg");
     clearInterval(tick); tick = null; $("bTimer").hidden = true;
@@ -275,7 +275,7 @@
     const me = myUnit(s), t = s.tl, active = tlUnits(s).find(p => p.pid === t.turnPid), mine = me.pid === t.turnPid;
     renderTeamPick(s);
     $("tlMineH").textContent = s.teamMode ? me.name + "'s timeline" : "Your timeline";
-    if (s.teamMode) { $("meName").textContent = s.me.name + " · " + me.name; if (mine && t.pick != null) mySlot = t.pick; }
+    if (s.teamMode) { $("meName").textContent = s.me.name + " · " + me.name; $("meName").style.color = me.color || ""; if (mine && t.pick != null) mySlot = t.pick; }
     clearInterval(tlTick); tlTick = null; $("tlTimer").hidden = true;
     $("tlBanner").classList.toggle("me", mine && !["reveal", "over"].includes(s.phase));
     const T = (a, b) => { $("tlTitle").textContent = a; $("tlSub").textContent = b || ""; };
@@ -283,7 +283,7 @@
     if (s.phase === "lobby") T("You're in!", "Waiting for the host to start");
     else if (s.phase === "ready") T(mine ? "Your turn next!" : an + "'s turn", "Listen for the song…");
     else if (s.phase === "placing") T(mine ? "Your turn!" : an + " is placing", mine ? "Where does this song go in your timeline?" : "Get ready to call HITSTER!");
-    else if (s.phase === "challenge") T(mine ? "Locked in!" : "HITSTER?", mine ? "Others may challenge…" : "Spend a token if you think " + an + " is wrong");
+    else if (s.phase === "challenge") T(mine ? "Final answer!" : "HITSTER?", mine ? "Others may challenge…" : "Spend a token if you think " + an + " is wrong");
     else if (s.phase === "judge") T("Checking…", "");
     else if (s.phase === "reveal" && t.song) {
       const r = t.result || {};
@@ -314,7 +314,7 @@
       ti.oninput = ar.oninput = sendGuess;
       const slots = document.createElement("div"); slots.id = "tlSlots"; slots.className = "tllist";
       const row = document.createElement("div"); row.className = "row2";
-      const lock = Object.assign(document.createElement("button"), { className: "btn pink", textContent: "Lock it in" });
+      const lock = Object.assign(document.createElement("button"), { className: "btn pink", textContent: "Final answer" });
       lock.disabled = mySlot == null;
       lock.onclick = () => { clearTimeout(tlDeb); conn.send({ t: "tlGuess", title: ti.value, artist: ar.value }); conn.send({ t: "tlLock" }); };
       lock.id = "tlLockBtn";
@@ -324,9 +324,15 @@
       act.append(h, ti, ar, slots, row);
       rebuildSlots(s);
     } else if (!mine && s.phase === "challenge" && active) {
-      const already = t.challenges.some(c => c.pid === me.pid);
+      const passed = (t.passes || []).includes(me.pid);
+      const already = t.challenges.some(c => c.pid === me.pid) || passed;
       const h = document.createElement("div"); h.className = "note"; h.style.marginBottom = "8px";
-      h.textContent = already ? "Challenge placed — fingers crossed." : me.tokens < 1 ? "You need a token to challenge." : `Tap where you think it goes in ${active.name}'s timeline (costs 1 🪙):`;
+      h.textContent = passed ? "You passed — waiting on " + ((t.waitingOn || []).join(", ") || "the reveal") + "…" : already ? "Challenge placed — fingers crossed." : me.tokens < 1 ? "You need a token to challenge." : `Tap where you think it goes in ${active.name}'s timeline (costs 1 🪙):`;
+      if (!already && me.tokens > 0) {
+        const nb = Object.assign(document.createElement("button"), { className: "btn", textContent: "👍 No challenge" });
+        nb.style.cssText = "width:100%;margin-bottom:10px"; nb.onclick = () => conn.send({ t: "tlPass" });
+        act.append(nb);
+      }
       const list = document.createElement("div"); list.className = "tllist";
       tlButtonList(list, active.timeline, {
         label: i => i === t.slot ? `${active.name}'s pick` : (t.challenges.find(c => c.slot === i) || {}).name ? "Taken by " + t.challenges.find(c => c.slot === i).name : "HITSTER! here",
@@ -361,6 +367,7 @@
     const row = document.createElement("div"); row.className = "tp-row";
     s.teams.forEach(t => {
       const b = document.createElement("button"); b.className = "btn" + (t.pid === s.me.team ? " mine" : "");
+      b.style.background = t.pid === s.me.team ? t.color : t.color + "33"; b.style.boxShadow = `inset 0 0 0 3px ${t.color}`; if (t.pid === s.me.team) b.style.color = "#111";
       b.innerHTML = MB.esc(t.name) + `<small>${t.members.map(m => MB.esc(m.name)).join(", ") || "nobody yet"}</small>`;
       b.onclick = () => { if (t.pid !== s.me.team) conn.send({ t: "pickTeam", team: t.pid }); };
       row.append(b);
@@ -412,12 +419,12 @@
       } else {
         st.textContent = turnName ? turnName + "'s turn" : "";
         if (s.phase === "ready") main.append(B(info.musicOn ? "▶ Play song" : "Song is playing — go!", () => send("tlPlay"), "pink"));
-        else if (s.phase === "placing") main.append(B("Lock now", () => send("tlLockNow"), "primary"));
+        else if (s.phase === "placing") main.append(B("Final answer", () => send("tlLockNow"), "primary"));
         else if (s.phase === "challenge") main.append(B("Reveal now", () => send("tlEndChallenge"), "primary"));
         else if (s.phase === "judge") answerForm(main, "timeline", truth => send("tlReveal", { truth }));
         else if (s.phase === "reveal") {
           const res = t.result || {};
-          main.append(B(res.token ? "Take token back" : "🪙 Give token", () => send("tlToken", { grant: !res.token })), B("Next turn", () => send("tlNext"), "pink"));
+          main.append(B(res.token ? "Take token back" : "🪙 Gimme dat 🍔", () => send("tlToken", { grant: !res.token })), B("Next turn", () => send("tlNext"), "pink"));
         }
       }
     }

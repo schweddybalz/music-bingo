@@ -459,7 +459,7 @@
       return g; };
     const status = txt => { const st = document.createElement("span"); st.className = "status"; st.textContent = txt; return st; };
     if (s.phase === "ready") box.append(btn(spot ? "▶ Play song" : "Song is playing — go!", "pink", () => conn.send({ t: "tlPlay" })));
-    else if (s.phase === "placing") { box.append(status(t.pick != null ? "Thinking about it…" : "Placing…"), btn("Lock now", "primary", () => conn.send({ t: "tlLockNow" }))); const m = mc(); if (m) box.append(m); }
+    else if (s.phase === "placing") { box.append(status(t.pick != null ? "Thinking about it…" : "Placing…"), btn("Final answer", "primary", () => conn.send({ t: "tlLockNow" }))); const m = mc(); if (m) box.append(m); }
     else if (s.phase === "challenge") {
       // Host adds a challenge for someone without their phone: pick who, then tap the gap on the timeline
       const others = units(s).filter(u => u.pid !== t.turnPid);
@@ -481,7 +481,7 @@
         gl.textContent = `${me.name} named: ${typed}`;
         box.append(gl,
           t.result && t.result.token ? btn("Take token back", "small", () => conn.send({ t: "tlToken", grant: false }))
-                                     : btn("🪙 Give token", "small", () => conn.send({ t: "tlToken", grant: true }), (me.tokens || 0) >= 5));
+                                     : btn("🪙 Gimme dat 🍔", "small", () => conn.send({ t: "tlToken", grant: true }), (me.tokens || 0) >= 5));
       }
       const m = mc(); if (m) box.append(m);
       box.append(btn("Change answer", "minor", () => { box.innerHTML = ""; box.append(tlTruthForm(t.song), btn("Cancel", "minor", cancelEdit)); editingTruth = s.roundNo; }),
