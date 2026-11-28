@@ -686,7 +686,8 @@ function tlLock(timesUp) {
   clearTlTimer();
   game.tl.locked = true;
   if (timesUp) toTV({ t: "timesup" });
-  const canChallenge = units().some(u => u.pid !== activeId() && isOn(u) && u.tokens > 0);
+  // anyone with a token can challenge — even with their phone away, the host can enter it for them
+  const canChallenge = units().some(u => u.pid !== activeId() && u.tokens > 0);
   if (game.tl.slot != null && canChallenge) {
     game.phase = "challenge";
     game.tl.endsAt = Date.now() + TL_CHALLENGE_SECS * 1000;
@@ -793,7 +794,7 @@ function broadcastGuess(from) {
 const lights = (() => {
   const ROOMS = ["Kitchen", "Family Room", "Pool", "Dining Room"];
   const DEFAULT_ONLY = { "dining room": /chandelier/i };
-  const EXCLUDE = /pendant|under.?cabinet|under.?cabinte|\bfan\b|patio|pentair/i;
+  const EXCLUDE = /pendant|under.?cabinet|under.?cabinte|\bfan\b|patio[ _]?[12]\b|pentair/i;
   const COLOR_MODES = ["hs", "xy", "rgb", "rgbw", "rgbww"];
   let run = 0, snapshot = false, roomData = [];
   const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -888,6 +889,17 @@ async function hostAction(ws, m) {
       case "tlPlay": tlPlay(); break;
       case "tlLockNow": tlLock(false); break;
       case "tlEndChallenge": tlEndChallenge(); break;
+      // Host plays for people away from their phones (hot tub rules)
+      case "hostPlace": { const t = game.tl, u = unitById(activeId());
+        if (t && u && game.phase === "placing") { t.slot = Math.max(0, Math.min(u.timeline.length, Number(m.slot))); t.placedBy = "Host"; broadcast(); } break; }
+      case "hostChallenge": { const t = game.tl, owner = unitById(activeId()), u = unitById(m.pid), slot = Number(m.slot);
+        if (!t || !owner || !u || game.phase !== "challenge" || u.pid === owner.pid || u.tokens < 1) break;
+        if (slot < 0 || slot > owner.timeline.length || slot === t.slot || t.challenges.some(c => c.pid === u.pid || c.slot === slot)) break;
+        u.tokens--; t.challenges.push({ pid: u.pid, slot });
+        toTV({ t: "toast", msg: `HITSTER! ${u.name} challenges` });
+        if (!challengeLeft().length) tlEndChallenge(); else broadcast(); break; }
+      case "hostUnchallenge": { const t = game.tl, i = t ? t.challenges.findIndex(c => c.pid === m.pid) : -1;
+        if (i >= 0 && game.phase === "challenge") { const u = unitById(m.pid); if (u) u.tokens = Math.min(TL_MAX_TOKENS, u.tokens + 1); t.challenges.splice(i, 1); broadcast(); } break; }
       case "tlReveal": tlReveal(m.truth || {}); break;
       case "tlNext": tlNext(); break;
       case "tlToken": {   // host overrides the naming token for this round

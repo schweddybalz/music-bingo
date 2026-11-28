@@ -85,6 +85,10 @@
   @keyframes livePick { 50% { opacity: 0.45; } }
   .slot.on { width: 40px; }
   .slot.on:has(.ghost) { width: auto; margin: 0 6px; }
+  .slot.pickable { width: 44px; align-self: stretch; border-radius: 10px; border: 2px dashed rgba(255,255,255,0.35); cursor: pointer; margin: 0 4px; }
+  .slot.pickable:empty::after { content: "+"; font-size: 1.6rem; font-weight: 900; color: rgba(255,255,255,0.6); }
+  .slot.pickable:hover, .slot.pickable:active { background: rgba(255,255,255,0.18); }
+  .chpick.on { background: var(--pink) !important; color: #fff !important; }
   .tok { letter-spacing: 1px; }
   #miniJoin { display: flex; align-items: center; gap: 10px; background: #fff; color: #111; border-radius: 12px; padding: 5px 10px 5px 5px; font-weight: 800; font-size: 0.85rem; }
   #miniJoin[hidden] { display: none; }
@@ -305,7 +309,7 @@
 <script>
   const $ = id => document.getElementById(id);
   let S = null, prevPhase = null, prevRound = 0, spinAnim = null, tick = null, lastBeepSec = null, showLobby = false;
-  let truthDraft = {}, editingTruth = 0;
+  let truthDraft = {}, editingTruth = 0, chPick = null;
   const TOUCH = matchMedia("(pointer: coarse)").matches;
   const cancelEdit = () => { editingTruth = 0; $("controls").dataset.phase = ""; if (document.activeElement) document.activeElement.blur(); render(S); };
   const pin = (() => { try { return localStorage.getItem("mbPin") || ""; } catch (e) { return ""; } })();
@@ -396,8 +400,15 @@
       // while they're still choosing, follow their pick live
       if (s.phase === "placing" && t.pick != null) (tags[t.pick] = tags[t.pick] || []).push({ n: me.name, ch: false, live: true });
       for (const c of t.challenges) (tags[c.slot] = tags[c.slot] || []).push({ n: c.name, ch: true });
+      // Host can tap a gap: in placing → place the card for them; in challenge with a challenger chosen → their challenge
+      const hostMode = s.phase === "placing" ? "place" : s.phase === "challenge" && chPick ? "challenge" : null;
       const addSlot = i => {
         const sl = document.createElement("div"); sl.className = "slot" + (tags[i] ? " on" : "");
+        const taken = hostMode === "challenge" && (i === t.slot || t.challenges.some(c => c.slot === i));
+        if (hostMode && !taken) {
+          sl.classList.add("pickable"); sl.title = hostMode === "place" ? "Place it here" : "Challenge here";
+          sl.onclick = () => { if (hostMode === "place") conn.send({ t: "hostPlace", slot: i }); else { conn.send({ t: "hostChallenge", pid: chPick, slot: i }); chPick = null; } };
+        }
         (tags[i] || []).forEach(x => {
           if (x.live) {   // a "?" card where they're thinking of putting it
             const g = document.createElement("div"); g.className = "ghost"; if (me.color) g.style.borderColor = me.color;
@@ -438,6 +449,7 @@
     const keep = s.phase === "judge" && box.dataset.phase === "tl-judge" && box.dataset.round == s.roundNo;
     if (keep) return;
     if (editingTruth === s.roundNo && s.phase === "reveal") return;
+    if (s.phase !== "challenge") chPick = null;
     box.innerHTML = ""; box.dataset.phase = "tl-" + s.phase; box.dataset.round = s.roundNo;
     const spot = s.music && s.music.source === "spotify" && s.music.connected;
     const mc = () => { if (!(spot && t.hasSong)) return null; const g = document.createElement("div"); g.className = "mctl";
@@ -448,7 +460,18 @@
     const status = txt => { const st = document.createElement("span"); st.className = "status"; st.textContent = txt; return st; };
     if (s.phase === "ready") box.append(btn(spot ? "▶ Play song" : "Song is playing — go!", "pink", () => conn.send({ t: "tlPlay" })));
     else if (s.phase === "placing") { box.append(status(t.pick != null ? "Thinking about it…" : "Placing…"), btn("Lock now", "primary", () => conn.send({ t: "tlLockNow" }))); const m = mc(); if (m) box.append(m); }
-    else if (s.phase === "challenge") { box.append(status(`${t.challenges.length} challenge${t.challenges.length === 1 ? "" : "s"}` + ((t.waitingOn || []).length ? ` · waiting on ${t.waitingOn.join(", ")}` : "")), btn("Reveal now", "primary", () => conn.send({ t: "tlEndChallenge" }))); const m = mc(); if (m) box.append(m); }
+    else if (s.phase === "challenge") {
+      // Host adds a challenge for someone without their phone: pick who, then tap the gap on the timeline
+      const others = units(s).filter(u => u.pid !== t.turnPid);
+      const row = document.createElement("div"); row.className = "row"; row.style.cssText = "width:100%;justify-content:center;flex-wrap:wrap;gap:8px";
+      const lab = document.createElement("span"); lab.className = "note"; lab.textContent = chPick ? "Now tap a gap on the timeline ↑" : "Add a challenge for:"; row.append(lab);
+      others.forEach(u => {
+        const has = t.challenges.find(c => c.pid === u.pid);
+        if (has) row.append(btn(`✕ ${u.name}'s challenge`, "minor", () => conn.send({ t: "hostUnchallenge", pid: u.pid })));
+        else if (u.tokens > 0) { const b = btn(`🪙 ${u.name}`, "minor chpick" + (chPick === u.pid ? " on" : ""), () => { chPick = chPick === u.pid ? null : u.pid; box.dataset.phase = ""; render(S); }); row.append(b); }
+      });
+      box.append(row);
+      box.append(status(`${t.challenges.length} challenge${t.challenges.length === 1 ? "" : "s"}` + ((t.waitingOn || []).length ? ` · waiting on ${t.waitingOn.join(", ")}` : "")), btn("Reveal now", "primary", () => conn.send({ t: "tlEndChallenge" }))); const m = mc(); if (m) box.append(m); }
     else if (s.phase === "judge") { box.append(tlTruthForm()); }
     else if (s.phase === "reveal") {
       const g = t.guess || {}, me = units(s).find(p => p.pid === t.turnPid);
