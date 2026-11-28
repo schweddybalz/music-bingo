@@ -24,7 +24,7 @@ const spotify = require("./spotify")({
   clientSecret: process.env.SPOTIFY_CLIENT_SECRET || "",
   redirectUri: process.env.SPOTIFY_REDIRECT_URI || `http://127.0.0.1:${PORT}/spotify/callback`,
 });
-const GENRES = { pop: "Pop", rock: "Rock", hiphop: "Hip-Hop", rnb: "R&B / Soul", dance: "Dance / Disco", alt: "Alternative", poppunk: "Pop Punk / Emo" };
+const GENRES = { pop: "Pop", rock: "Rock", hiphop: "Hip-Hop", rnb: "R&B / Soul", dance: "Dance / Disco", alt: "Alternative", poppunk: "Pop Punk / Emo", ska: "Ska" };
 const DECADES = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];   // 1950 = "50s & earlier"
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), "utf8")); } catch { return d; } };
 const writeJSON = (f, v) => fs.writeFile(path.join(DATA_DIR, f), JSON.stringify(v), () => {});
@@ -276,11 +276,12 @@ function mergeSettings(saved = {}) {
   const d = {
     timer: 60, fair: false, allowBuy: true,
     lights: { enabled: true, blink: true, timesup: true, rooms: [], pick: {} },
-    music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt", "poppunk"], decades: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haEntities: [], haName: "" },
+    music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt", "poppunk", "ska"], decades: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haEntities: [], haName: "" },
   };
   const music = Object.assign({}, d.music, saved.music);
   // one-time upgrade for saved settings: switch on the new genre and decade
   if (!music.v2) { if (!music.genres.includes("poppunk")) music.genres.push("poppunk"); if (!music.decades.includes(1950) && music.decades.includes(1960)) music.decades.unshift(1950); music.v2 = true; }
+  if (!music.v3) { if (!music.genres.includes("ska")) music.genres.push("ska"); music.v3 = true; }
   if (!saved.v3) { saved = Object.assign({}, saved, { allowBuy: true, v3: true }); }   // one-time: token trade back on by default
   return Object.assign({}, d, saved, { lights: Object.assign({}, d.lights, saved.lights), music });
 }
@@ -347,7 +348,7 @@ function baseView(reveal) {
     colors: COLORS, categories: CATEGORIES,
     type: game.type, target: game.target,
     tl: tlView(), teamMode: teamMode(), teamCount: game.teamCount || 2, teams: teamsView(),
-    coop: game.coop, leaderboard: game.type === "timeline" ? leaderboard : null,
+    coop: game.coop, leaderboard,
     serverNow: Date.now(),
   };
 }
@@ -660,7 +661,7 @@ function tlView() {
     result: reveal && t ? t.result : null,
   };
 }
-const teamColor = u => u && u.team ? TEAM_COLORS[Number(String(u.pid).replace("team", ""))] : null;
+const teamColor = u => u && u.team ? (u.color || TEAM_COLORS[Number(String(u.pid).replace("team", ""))]) : null;
 const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 function teamsView() {
   if (!teamMode()) return null;
@@ -934,7 +935,7 @@ const lights = (() => {
 
 // Everything the TV can do. A player marked as host can do the in-game subset (HOST_PHONE).
 const HOST_PHONE = new Set(["spin", "lock", "reveal", "override", "next", "start", "tlPlay", "tlLockNow", "tlEndChallenge", "tlReveal", "tlNext", "tlToken",
-  "volume", "volumeRead", "musicPause", "musicResume", "musicReplay", "musicSkip", "ripIt", "newgame", "setTeam", "shuffleTeams"]);
+  "coopCredit", "teamEdit", "volume", "volumeRead", "musicPause", "musicResume", "musicReplay", "musicSkip", "ripIt", "newgame", "setTeam", "shuffleTeams"]);
 async function hostAction(ws, m) {
     switch (m.t) {
       case "spin": if (game.type === "bingo") spin(); break;
@@ -943,10 +944,29 @@ async function hostAction(ws, m) {
       case "override": override(m.pid, m.correct); break;
       case "next": nextRound(!!m.force); break;
       case "newgame": newGame(m.mode, m.gameType, { coop: "coop" in m ? m.coop : (game.nextCoop !== undefined ? game.nextCoop : game.coop && game.coop.kind), teams: "teams" in m ? m.teams : (game.nextTeamMode ?? game.teamMode), teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); break;
-      case "start": if (game.phase === "lobby") { game.phase = "ready"; if (game.type === "timeline") teamLights(); broadcast(); } break;
+      case "start": if (game.phase === "lobby") {
+        game.phase = "ready"; if (game.type === "timeline") teamLights();
+        if (game.coop && musicOn() && units()[0] && units()[0].timeline[0]) {   // co-op: hear the card you start with
+          const c = units()[0].timeline[0]; game.coop.starting = true;
+          playSong(c).catch(e => toTV({ t: "toast", msg: "Music: " + e.message }));
+          toTV({ t: "toast", msg: `🎵 Your starting song: ${c.title} — ${c.artist} (${c.year})` });
+        }
+        broadcast();
+      } break;
+      case "coopCredit": {   // give (or take back) title/artist/year points after the reveal — "close enough"
+        const t = game.tl, c = game.coop, p = t && t.result && t.result.coop;
+        if (!c || !p || game.phase !== "reveal" || !["title", "artist", "year"].includes(m.field)) break;
+        const old = p.total; p[m.field] = p[m.field] ? 0 : COOP[m.field];
+        p.total = Math.round((p.place + p.title + p.artist + p.year) * p.mult);
+        c.score = Math.max(0, c.score + p.total - old); p.credited = true; broadcast(); break; }
       case "gameType": if (game.phase === "lobby" && ["bingo", "timeline"].includes(m.gameType) && m.gameType !== game.type) newGame(game.mode, m.gameType, { coop: game.nextCoop || null, teams: game.nextTeamMode ?? game.teamMode, teamCount: game.nextTeamCount || game.teamCount }); break;
       case "coopNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextCoop = ["race", "strikes"].includes(m.kind) ? m.kind : null; newGame(game.mode, "timeline", { coop: ["race", "strikes"].includes(m.kind) ? m.kind : null, coopName: m.name }); } break;
       case "coopName": if (game.coop && !game.coop.done) { game.coop.name = game.coopName = String(m.name || "The Crew").slice(0, 30); if (game.teams && game.teams.team0) game.teams.team0.name = game.coop.name; broadcast(); } break;
+      case "lbEdit": {   // rename or delete one leaderboard run (matched by kind + date)
+        const list = leaderboard[m.kind] || [], i = list.findIndex(e => e.date === m.date);
+        if (i < 0) break;
+        if (m.remove) list.splice(i, 1); else if (typeof m.name === "string" && m.name.trim()) list[i].name = m.name.trim().slice(0, 30);
+        writeJSON("leaderboard.json", leaderboard); broadcast(); break; }
       case "clearLeaderboard": leaderboard = { race: [], strikes: [] }; writeJSON("leaderboard.json", leaderboard); broadcast(); break;
       case "teamsNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextTeamMode = !!m.teams; if (m.teamCount) game.nextTeamCount = m.teamCount; game.nextCoop = null; newGame(game.mode, "timeline", { coop: null, teams: !!m.teams, teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); } break;
       case "target": game.target = Math.max(3, Math.min(20, Number(m.target) || 10)); broadcast(); break;
@@ -979,6 +999,11 @@ async function hostAction(ws, m) {
       case "tlTurn": if (game.phase === "ready" && turnOrder().includes(m.pid)) { game.turn = turnOrder().indexOf(m.pid); teamLights(); broadcast(); } break;
       case "makeHost": { const p = game.players[m.pid]; if (p) { p.host = !!m.on; broadcast(); } break; }
       case "setTeam": { const p = game.players[m.pid]; if (p && game.teams && game.teams[m.team]) { p.team = m.team; broadcast(); } break; }
+      case "teamEdit": { const u = game.teams && game.teams[m.pid];   // rename / recolor a team
+        if (!u) break;
+        if (typeof m.name === "string" && m.name.trim()) { u.name = m.name.trim().slice(0, 24); if (game.coop) game.coop.name = game.coopName = u.name; }
+        if (/^#[0-9a-f]{6}$/i.test(m.color || "")) { u.color = m.color; if (u.pid === activeId()) teamLights(); }
+        broadcast(); break; }
       case "shuffleTeams": if (teamMode()) { balanceTeams(true); broadcast(); } break;
       case "teamSettings":   // takes effect at the next Timeline game
         if ("teamMode" in m) game.nextTeamMode = !!m.teamMode;

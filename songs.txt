@@ -1172,3 +1172,109 @@
 1996|The Smashing Pumpkins|Zero|alt|g
 1998|The Smashing Pumpkins|Ava Adore|alt|g
 1993|The Smashing Pumpkins|Mayonaise|alt|g
+# Dixie Chicks (allowed past the no-country rule)
+1998|Dixie Chicks|Wide Open Spaces|pop|g
+1998|Dixie Chicks|There's Your Trouble|pop|g
+1999|Dixie Chicks|Goodbye Earl|pop|g
+1999|Dixie Chicks|Cowboy Take Me Away|pop|g
+1999|Dixie Chicks|Ready to Run|pop|g
+2002|Dixie Chicks|Landslide|pop|g
+2002|Dixie Chicks|Travelin' Soldier|pop|g
+2006|Dixie Chicks|Not Ready to Make Nice|pop|g
+# Ska
+1979|Madness|One Step Beyond|ska|g
+1982|Madness|Our House|ska|g
+1981|The Specials|Ghost Town|ska|g
+1980|The English Beat|Mirror in the Bathroom|ska|g
+1982|The English Beat|Save It for Later|ska|g
+1991|The Mighty Mighty Bosstones|Where'd You Go?|ska|g
+1993|The Mighty Mighty Bosstones|Someday I Suppose|ska|g
+1997|The Mighty Mighty Bosstones|The Impression That I Get|ska|g
+1997|The Mighty Mighty Bosstones|The Rascal King|ska|g
+1997|The Mighty Mighty Bosstones|Royal Oil|ska|g
+1996|Reel Big Fish|Sell Out|ska|g
+1996|Reel Big Fish|Beer|ska|g
+1996|Reel Big Fish|Everything Sucks|ska|g
+1996|Reel Big Fish|She Has a Girlfriend Now|ska|g
+1998|Reel Big Fish|Where Have You Been?|ska|g
+2000|Less Than Jake|All My Best Friends Are Metalheads|ska|g
+2000|Less Than Jake|Gainesville Rock City|ska|g
+2003|Less Than Jake|The Science of Selling Yourself Short|ska|g
+1997|Save Ferris|The World Is New|ska|g
+1996|Goldfinger|Here in Your Bedroom|ska|g
+1997|Goldfinger|Superman|ska|g
+2000|Goldfinger|99 Red Balloons|ska|g
+1995|No Doubt|Spiderwebs|ska|g
+1995|No Doubt|Just a Girl|ska|g
+1995|No Doubt|Sunday Morning|ska|g
+1992|Sublime|Date Rape|ska|g
+1996|Sublime|What I Got|ska|g
+1996|Sublime|Santeria|ska|g
+1996|Sublime|Wrong Way|ska|g
+1997|The Aquabats|Super Rad!|ska|g
+# P!nk
+2000|P!nk|There You Go|pop|s
+2000|P!nk|Most Girls|pop|s
+2001|P!nk|Don't Let Me Get Me|pop|s
+2001|P!nk|Just Like a Pill|pop|s
+2002|P!nk|Family Portrait|pop|s
+2003|P!nk|Trouble|pop|s
+2006|P!nk|Stupid Girls|pop|s
+2006|P!nk|U + Ur Hand|pop|s
+2008|P!nk|Sober|pop|s
+2009|P!nk|Please Don't Leave Me|pop|s
+2010|P!nk|Raise Your Glass|pop|s
+2010|P!nk|F**kin' Perfect|pop|s
+2012|P!nk|Blow Me (One Last Kiss)|pop|s
+2012|P!nk|Try|pop|s
+2017|P!nk|What About Us|pop|s
+2019|P!nk|Walk Me Home|pop|s
+# Nine Inch Nails
+1989|Nine Inch Nails|Head Like a Hole|alt|g
+1989|Nine Inch Nails|Down in It|alt|g
+1994|Nine Inch Nails|Hurt|alt|g
+1994|Nine Inch Nails|March of the Pigs|alt|g
+1999|Nine Inch Nails|We're in This Together|alt|g
+2005|Nine Inch Nails|The Hand That Feeds|alt|g
+2005|Nine Inch Nails|Only|alt|g
+2008|Nine Inch Nails|Discipline|alt|g
+# Marilyn Manson
+1996|Marilyn Manson|The Beautiful People|rock|g
+1998|Marilyn Manson|The Dope Show|rock|g
+1999|Marilyn Manson|Rock Is Dead|rock|g
+2000|Marilyn Manson|Disposable Teens|rock|g
+2003|Marilyn Manson|mOBSCENE|rock|g
+2004|Marilyn Manson|Personal Jesus|rock|g
+# The Cranberries
+1994|The Cranberries|Ode to My Family|alt|g
+1996|The Cranberries|Salvation|alt|g
+1996|The Cranberries|When You're Gone|alt|g
+1996|The Cranberries|Free to Decide|alt|g
+1999|The Cranberries|Animal Instinct|alt|g
+1999|The Cranberries|Just My Imagination|alt|g
+# The Greatest Showman
+2017|Hugh Jackman|The Greatest Show|pop|s
+2017|Hugh Jackman|A Million Dreams|pop|s
+2017|Hugh Jackman|Come Alive|pop|s
+2017|Keala Settle|This Is Me|pop|s
+2017|Zac Efron & Zendaya|Rewrite the Stars|pop|g
+2017|Loren Allred|Never Enough|pop|s
+2017|Hugh Jackman & Zac Efron|The Other Side|pop|g
+2017|Hugh Jackman|From Now On|pop|s
+# Rage Against the Machine
+1992|Rage Against the Machine|Bombtrack|rock|g
+1992|Rage Against the Machine|Wake Up|rock|g
+1992|Rage Against the Machine|Bullet in the Head|rock|g
+1996|Rage Against the Machine|Bulls on Parade|rock|g
+1996|Rage Against the Machine|People of the Sun|rock|g
+1999|Rage Against the Machine|Guerrilla Radio|rock|g
+1999|Rage Against the Machine|Testify|rock|g
+1999|Rage Against the Machine|Sleep Now in the Fire|rock|g
+2000|Rage Against the Machine|Renegades of Funk|rock|g
+1998|Reel Big Fish|Take On Me|ska|g
+1997|Save Ferris|Come On Eileen|ska|g
+2001|Christina Aguilera, Lil' Kim, Mya & P!nk|Lady Marmalade|pop|g
+1994|Nine Inch Nails|Closer|alt|g
+1995|Marilyn Manson|Sweet Dreams (Are Made of This)|rock|g
+2001|Marilyn Manson|Tainted Love|rock|g
+1992|The Cranberries|Dreams|alt|g

@@ -107,6 +107,12 @@
   #ptsRow .pc.ok { background: rgba(46,204,113,0.9); color: #08200f; }
   #ptsRow .pc.no { background: rgba(0,0,0,0.3); color: rgba(255,255,255,0.45); }
   #ptsRow .pc.mult { background: #FFD60A; color: #111; }
+  #ptsRow .pc.tap { cursor: pointer; }
+  .liveLb { margin-top: 12px; border-top: 1px solid rgba(255,255,255,0.15); padding-top: 10px; font-size: 0.9em; }
+  .liveLb .lh { font-weight: 800; margin-bottom: 6px; display: flex; justify-content: space-between; gap: 8px; }
+  .liveLb .lr { display: flex; gap: 8px; padding: 3px 6px; border-radius: 8px; }
+  .liveLb .lr .n { width: 1.6em; opacity: 0.6; } .liveLb .lr .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .liveLb .lr .sc { font-weight: 900; }
+  .liveLb .lr.cur { background: rgba(255,214,10,0.3); }
   #ptsRow .ptot { font-size: clamp(2.4rem, 5vw, 4rem); font-weight: 900; margin-top: 6px; }
   #liveGuess { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
   #liveGuess[hidden] { display: none; }
@@ -251,6 +257,7 @@
         <div class="row" style="margin-top:8px"><label>Play as</label>
           <select id="setTeams"><option value="0">Everyone for themselves</option><option value="2">2 teams</option><option value="3">3 teams</option><option value="4">4 teams</option><option value="race">Co-op: race to target</option><option value="strikes">Co-op: 3 strikes</option></select></div>
         <p class="note" id="teamsNote">Teams share one timeline and one set of tokens; anyone on the team can place the card. Applies when a Timeline game starts. Co-op: everyone plays together for points — no tokens or challenges; skipping costs 25 points.</p>
+        <div id="lbEdit"></div>
         <button class="btn small" id="clearLb">Clear co-op leaderboard</button>
         <label class="check"><input type="checkbox" id="setBuy"> Allow trading 3 tokens for a free card</label>
         <h3>Color count this game</h3>
@@ -261,6 +268,7 @@
 
       <section data-pane="players">
         <h3>Players</h3>
+        <div id="teamEdit"></div>
         <div class="row" id="teamTools" hidden><button class="btn small" id="shuffleTeams">🔀 Shuffle teams</button></div>
         <div id="setPlayers"></div>
         <p class="note">⭐ Host gives that phone the game controls (spin, lock, next, music) so you can run the game from your seat. Someone who rejoins with the same name gets their old card back.</p>
@@ -422,8 +430,12 @@
       if (co && r.coop) {
         const p = r.coop;
         $("songMeta").textContent = song.artist + " · " + song.year;
-        const chip = (ok, label, pts) => `<span class="pc ${ok ? "ok" : "no"}">${ok ? "✓" : "✗"} ${label}${ok ? ` <b>+${pts}</b>` : ""}</span>`;
-        pr.innerHTML = `<div class="pcs">${chip(p.place, "Spot", p.place)}${chip(p.title, "Title", p.title)}${chip(p.artist, "Artist", p.artist)}${chip(p.year, "Year", p.year)}${p.mult > 1 ? `<span class="pc mult">🔥 ×${p.mult}</span>` : ""}</div><div class="ptot">+${p.total}</div>`;
+        const g = t.guess || {};
+        const yMiss = !p.year && g.year ? ` (you said ${g.year} · ${Math.abs(Number(g.year) - song.year)} off)` : "";
+        const chip = (ok, label, pts, field, extra) => `<span class="pc ${ok ? "ok" : "no"}${field ? " tap" : ""}"${field ? ` data-f="${field}"` : ""}>${ok ? "✓" : "✗"} ${label}${ok ? ` <b>+${pts}</b>` : extra || ""}</span>`;
+        pr.innerHTML = `<div class="pcs">${chip(p.place, "Spot", p.place)}${chip(p.title, "Title", p.title, "title")}${chip(p.artist, "Artist", p.artist, "artist")}${chip(p.year, "Year", p.year, "year", yMiss)}${p.mult > 1 ? `<span class="pc mult">🔥 ×${p.mult}</span>` : ""}</div><div class="ptot">+${p.total}</div>` +
+          `<div class="note" style="margin-top:2px">${g.title || g.artist ? `Guessed: ${MB.esc(g.title || "—")} · ${MB.esc(g.artist || "—")} — ` : ""}tap Title / Artist / Year to give or take back credit</div>`;
+        pr.querySelectorAll(".pc.tap").forEach(el => el.onclick = () => conn.send({ t: "coopCredit", field: el.dataset.f }));
         pr.hidden = false;
       } else
       $("songMeta").textContent = song.artist + " · " + song.year + " — " +
@@ -471,7 +483,7 @@
     showGuess(s.phase === "placing" ? t.guess : null);
     if (!(co && s.phase === "reveal")) pr.hidden = true;
     let lb = $("coopBoard"); if (!lb) { lb = document.createElement("div"); lb.id = "coopBoard"; $("tlStrip").after(lb); }
-    lb.hidden = !(co && s.phase === "over"); if (!lb.hidden) lb.innerHTML = boardHTML(s.leaderboard, co.kind, co.rank);
+    lb.hidden = true;   // the leaderboard lives under the scoreboard tile now
     renderTLControls(s);
     prevPhase = s.phase;
   }
@@ -545,6 +557,68 @@
     if (!list.length) return `<h3>${title}</h3><p class="note">No runs yet. Be the first!</p>`;
     return `<h3>${title}</h3><table>` + list.map((e, i) => `<tr class="${i + 1 === hiRank ? "me" : ""}"><td>${i + 1}</td><td>${MB.esc(e.name)}</td><td class="sc">${e.score.toLocaleString()}</td><td class="note">${kind === "race" ? "to " + e.target + " in " + e.rounds + " rds" : e.cards + " cards"}</td><td class="note">${e.bestStreak ? "🔥 " + e.bestStreak : ""}</td><td class="note">${new Date(e.date).toLocaleDateString()}</td></tr>`).join("") + "</table>";
   }
+  // Settings → Players: rename and recolor teams
+  const SWATCHES = ["#FF3B8D", "#FF8AD8", "#2F8CFF", "#2ECC71", "#FFD60A", "#FF7A1A", "#8B3DFF", "#E53935", "#00C2C7", "#FFFFFF"];
+  function renderTeamEdit(s) {
+    const box = $("teamEdit");
+    if (!s.teamMode || !s.teams) { box.innerHTML = ""; return; }
+    if (box.contains(document.activeElement)) return;   // don't redraw under someone typing
+    box.innerHTML = "<h3>Teams</h3>";
+    s.teams.forEach(t => {
+      const row = document.createElement("div"); row.className = "row"; row.style.cssText = "gap:8px;align-items:center;margin-bottom:10px;flex-wrap:wrap";
+      const nm = document.createElement("input"); nm.value = t.name; nm.maxLength = 24;
+      nm.style.cssText = `padding:8px 10px;border-radius:8px;border:0;font-weight:800;width:170px;box-shadow:inset 0 0 0 3px ${t.color}`;
+      nm.onchange = () => conn.send({ t: "teamEdit", pid: t.pid, name: nm.value });
+      row.append(nm);
+      SWATCHES.forEach(c => {
+        const sw = document.createElement("button"); sw.title = c;
+        sw.style.cssText = `width:30px;height:30px;border-radius:50%;border:${c.toLowerCase() === (t.color || "").toLowerCase() ? "3px solid #fff" : "2px solid rgba(255,255,255,0.15)"};background:${c};cursor:pointer`;
+        sw.onclick = () => conn.send({ t: "teamEdit", pid: t.pid, color: c });
+        row.append(sw);
+      });
+      box.append(row);
+    });
+  }
+  // Settings → Game: fix names on past co-op runs, or delete one
+  function renderLbEdit(s) {
+    const box = $("lbEdit"), lb = s.leaderboard || {};
+    if (box.contains(document.activeElement)) return;
+    box.innerHTML = "";
+    [["race", "🏁 Co-op race"], ["strikes", "💥 3 Strikes"]].forEach(([k, label]) => {
+      const list = (lb[k] || []).slice(0, 10); if (!list.length) return;
+      const h = document.createElement("h3"); h.textContent = label + " leaderboard"; box.append(h);
+      list.forEach((e, i) => {
+        const row = document.createElement("div"); row.className = "row"; row.style.cssText = "gap:8px;align-items:center;margin-bottom:6px";
+        const n = document.createElement("span"); n.className = "note"; n.style.width = "1.5em"; n.textContent = i + 1;
+        const nm = document.createElement("input"); nm.value = e.name; nm.maxLength = 30; nm.style.cssText = "padding:7px 10px;border-radius:8px;border:0;width:200px";
+        nm.onchange = () => conn.send({ t: "lbEdit", kind: k, date: e.date, name: nm.value });
+        const sc = document.createElement("b"); sc.textContent = e.score.toLocaleString(); sc.style.minWidth = "60px";
+        const d = document.createElement("span"); d.className = "note"; d.textContent = new Date(e.date).toLocaleDateString();
+        const del = btn("Delete", "small", () => {
+          if (!del.dataset.sure) { del.dataset.sure = 1; del.textContent = "Tap again"; setTimeout(() => { del.dataset.sure = ""; del.textContent = "Delete"; }, 3000); return; }
+          conn.send({ t: "lbEdit", kind: k, date: e.date, remove: true });
+        });
+        row.append(n, nm, sc, d, del); box.append(row);
+      });
+    });
+  }
+  // Live leaderboard under the co-op scoreboard: where this run would land right now
+  function liveBoard(s) {
+    const c = s.coop, all = ((s.leaderboard || {})[c.kind] || []);
+    let rows;
+    if (c.done) rows = all.slice(0, 10).map((e, i) => ({ n: i + 1, name: e.name, score: e.score, cur: i + 1 === c.rank }));
+    else {
+      const above = all.filter(e => e.score > c.score).length;
+      rows = all.slice(0, 9).map((e, i) => ({ n: i + 1, name: e.name, score: e.score }));
+      rows.splice(Math.min(above, rows.length), 0, { name: c.name + " (now)", score: c.score, cur: true });
+      rows = rows.slice(0, 10); rows.forEach((r, i) => r.n = i + 1);
+    }
+    const top = all[0];
+    const head = c.done ? (c.kind === "race" ? "🏁 Best runs" : "💥 Best runs")
+      : !top ? "🏆 First run — it's yours" : c.score > top.score ? "🏆 You're on top!" : `🏆 ${(top.score - c.score + 1).toLocaleString()} to take #1`;
+    if (!rows.length) return `<div class="lh">${head}</div>`;
+    return `<div class="lh"><span>${head}</span></div>` + rows.map(r => `<div class="lr${r.cur ? " cur" : ""}"><span class="n">${r.n}</span><span class="nm">${MB.esc(r.name)}</span><span class="sc">${r.score.toLocaleString()}</span></div>`).join("");
+  }
   function tlTruthForm(prev) {
     const wrap = document.createElement("div"); wrap.className = "truth"; wrap.style.flexWrap = "wrap";
     const mk = (ph, cls, val) => { const i = document.createElement("input"); i.placeholder = ph; if (cls) i.className = cls; i.value = val || ""; return i; };
@@ -572,7 +646,8 @@
           <div class="ans"><span>🔥 Streak ${c.streak}${mult > 1 ? " (×" + mult + ")" : ""}${c.bestStreak > c.streak ? ` <small class="note">best ${c.bestStreak}</small>` : ""}</span>${c.kind === "strikes" ? `<span>${"❌".repeat(c.strikes)}${"⬜".repeat(Math.max(0, 3 - c.strikes))}</span>` : ""}</div>
           ${c.skips ? `<div class="note">Skipped ${c.skips}</div>` : ""}
           ${p.members ? `<div class="note" style="font-size:0.85em">${p.members.map(m => MB.esc(m.name)).join(", ")}</div>` : ""}
-          <div class="note" style="font-size:0.8rem">${(p.timeline || []).map(c => c.year).join(" · ")}</div>`;
+          <div class="note" style="font-size:0.8rem">${(p.timeline || []).map(c => c.year).join(" · ")}</div>
+          <div class="liveLb">${liveBoard(s)}</div>`;
         box.append(el); return;
       }
       el.innerHTML = `<div class="top"><span class="nm">${winners.has(p.pid) ? "🏆 " : p.pid === s.tl.turnPid ? "▶ " : ""}${MB.esc(p.name)}</span><span class="st">${p.connected ? "" : "away"}</span></div>
@@ -906,7 +981,9 @@
     $("setFair").checked = s.settings.fair;
     $("setBuy").checked = !!s.settings.allowBuy;
     if (document.activeElement !== $("setTeams")) $("setTeams").value = s.nextCoop ? s.nextCoop : s.nextTeamMode ? String(s.nextTeamCount || 2) : "0";
-    $("teamTools").hidden = !s.teamMode;
+    $("teamTools").hidden = !s.teamMode || !!s.coop;
+    renderTeamEdit(s);
+    renderLbEdit(s);
     if (document.activeElement !== $("setTarget")) $("setTarget").value = s.target;
     $("tally").innerHTML = Object.entries(s.tally).map(([k, n]) => `<div style="background:${s.colors[k].hex}">${k} ${n}</div>`).join("");
     const sp = $("setPlayers"); sp.innerHTML = "";

@@ -59,7 +59,7 @@
   .linkbtn { display: block; margin: 28px auto 0; background: none; border: 0; color: var(--muted); text-decoration: underline; }
   #hostBar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; background: #1b1b28; border-top: 2px solid #FFD60A;
     padding: 10px 12px calc(env(safe-area-inset-bottom) + 10px); box-shadow: 0 -6px 24px rgba(0,0,0,0.5); }
-  #hostBar[hidden] { display: none; }
+  #hostBar[hidden], body.typing #hostBar { display: none; }
   body.hosting { padding-bottom: 250px; }
   .hb-top { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; font-weight: 800; font-size: 0.95rem; }
   .hb-tag { background: #FFD60A; color: #111; border-radius: 8px; padding: 2px 8px; }
@@ -297,7 +297,8 @@
       else if (s.phase === "placing") T("Where does it go?", "Work it out together — anyone can move it");
       else if (s.phase === "reveal" && t.song && t.result && t.result.coop) {
         const p = t.result.coop;
-        T(p.place ? "✅ Right spot!" : "❌ Wrong spot", `${t.song.title} — ${t.song.artist} (${t.song.year}) · +${p.total} points`);
+        const gy = (t.guess || {}).year, miss = !p.year && gy ? ` · you said ${gy} (${Math.abs(Number(gy) - t.song.year)} off)` : "";
+        T(p.place ? "✅ Right spot!" : "❌ Wrong spot", `${t.song.title} — ${t.song.artist} (${t.song.year}) · +${p.total} points${miss}`);
       } else if (s.phase === "over") T(co.rank === 1 ? "🏆 New record!" : co.kind === "race" ? "🏁 Finished!" : "💥 Game over", `${co.score.toLocaleString()} points · ${co.kind === "strikes" ? co.cards + " cards" : co.rounds + " rounds"}` + (co.rank ? ` · #${co.rank} all time` : ""));
     }
     if (["placing", "challenge"].includes(s.phase) && t.endsAt) {
@@ -407,6 +408,17 @@
     });
   }
 
+  // Typing on a phone: hide the control bar so the keyboard doesn't bury the boxes, and keep the box in view
+  document.addEventListener("focusin", e => {
+    if (e.target.matches("input, textarea") && !$("hostBar").contains(e.target)) {
+      document.body.classList.add("typing");
+      setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+    }
+  });
+  document.addEventListener("focusout", () => setTimeout(() => {
+    const a = document.activeElement; if (!(a && a.matches("input, textarea"))) document.body.classList.remove("typing");
+  }, 150));
+
   /* ---------- Host controls (this phone was made host on the TV) ---------- */
   let hbKey = "", hbTeamsOpen = false;
   function renderHost(s) {
@@ -447,6 +459,10 @@
         else if (s.phase === "reveal") {
           const res = t.result || {};
           if (!s.coop) main.append(B(res.token ? "Take token back" : "🪙 Gimme dat 🍔", () => send("tlToken", { grant: !res.token })));
+          else if (res.coop) ["title", "artist", "year"].forEach(f => {   // close enough? give the points
+            const on = !!res.coop[f];
+            main.append(B((on ? "✓ " : "+ ") + f[0].toUpperCase() + f.slice(1), () => send("coopCredit", { field: f }), on ? "primary" : ""));
+          });
           main.append(B(s.coop ? "Next song" : "Next turn", () => send("tlNext"), "pink"));
         }
       }
