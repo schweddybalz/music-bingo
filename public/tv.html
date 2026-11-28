@@ -100,6 +100,14 @@
   .vol { display: inline-flex; align-items: center; gap: 6px; }
   .vol .vlv { min-width: 74px; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
   #winFlash { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; transition: opacity 0.2s, background 0.2s; mix-blend-mode: screen; }
+  #ptsRow { margin-top: 16px; text-align: center; }
+  #ptsRow[hidden] { display: none; }
+  #ptsRow .pcs { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+  #ptsRow .pc { border-radius: 999px; padding: 8px 16px; font-weight: 800; font-size: clamp(1rem, 1.6vw, 1.4rem); }
+  #ptsRow .pc.ok { background: rgba(46,204,113,0.9); color: #08200f; }
+  #ptsRow .pc.no { background: rgba(0,0,0,0.3); color: rgba(255,255,255,0.45); }
+  #ptsRow .pc.mult { background: #FFD60A; color: #111; }
+  #ptsRow .ptot { font-size: clamp(2.4rem, 5vw, 4rem); font-weight: 900; margin-top: 6px; }
   #liveGuess { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
   #liveGuess[hidden] { display: none; }
   #liveGuess .lg { background: rgba(0,0,0,0.35); border-radius: 14px; padding: 10px 18px; min-width: 160px; text-align: center; }
@@ -390,7 +398,8 @@
     $("timer").hidden = $("bar").hidden = true;
     const phaseText = { ready: "Play a song", placing: "is placing the song…", challenge: "HITSTER! Challenges open", judge: "What's the answer?", reveal: "", over: "" }[s.phase] || "";
     const co = s.coop;
-    $("catName").textContent = co ? (s.phase === "over" ? (co.rank === 1 ? "🏆 New record!" : co.kind === "race" ? "🏁 Finished!" : "💥 Game over") : co.name)
+    let pr = $("ptsRow"); if (!pr) { pr = document.createElement("div"); pr.id = "ptsRow"; pr.hidden = true; $("tlStrip").before(pr); }
+    $("catName").textContent = co ? (s.phase === "over" ? (co.rank === 1 ? "🏆 New record!" : co.kind === "race" ? "🏁 Finished!" : "💥 Game over") : s.phase === "reveal" && t.result && t.result.coop ? (t.result.coop.place ? "✅ Right spot!" : "❌ Wrong spot") : co.name)
       : me ? (s.phase === "over" ? "🏆 " + s.winners.map(w => w.name).join(" & ") + " wins!" : me.name + "'s turn") : "Waiting for players";
     $("catSub").textContent = co && s.phase === "over" ? `${co.score.toLocaleString()} points · ${co.rounds} rounds` + (co.rank ? ` · #${co.rank} all time` : "")
       : s.phase === "placing" && me ? (co ? "Where does it go? Work it out together…" : me.name + " " + phaseText) : phaseText;
@@ -411,8 +420,11 @@
       const r = t.result || {};
       $("songTitle").textContent = "🎵 " + song.title;
       if (co && r.coop) {
-        const p = r.coop, bits = [p.place ? "+" + p.place + " right spot" : "❌ wrong spot", p.title && "+" + p.title + " title", p.artist && "+" + p.artist + " artist", p.year && "+" + p.year + " exact year"].filter(Boolean);
-        $("songMeta").textContent = song.artist + " · " + song.year + " — " + bits.join(" · ") + (p.mult > 1 ? ` · ×${p.mult} streak` : "") + ` = +${p.total}`;
+        const p = r.coop;
+        $("songMeta").textContent = song.artist + " · " + song.year;
+        const chip = (ok, label, pts) => `<span class="pc ${ok ? "ok" : "no"}">${ok ? "✓" : "✗"} ${label}${ok ? ` <b>+${pts}</b>` : ""}</span>`;
+        pr.innerHTML = `<div class="pcs">${chip(p.place, "Spot", p.place)}${chip(p.title, "Title", p.title)}${chip(p.artist, "Artist", p.artist)}${chip(p.year, "Year", p.year)}${p.mult > 1 ? `<span class="pc mult">🔥 ×${p.mult}</span>` : ""}</div><div class="ptot">+${p.total}</div>`;
+        pr.hidden = false;
       } else
       $("songMeta").textContent = song.artist + " · " + song.year + " — " +
         (r.activeCorrect ? "✅ " + me.name + " got it" : r.winnerPid ? "⚡ " + r.winnerName + " stole it!" : "❌ Nobody gets it") +
@@ -457,6 +469,7 @@
       addSlot(cards.length);
     }
     showGuess(s.phase === "placing" ? t.guess : null);
+    if (!(co && s.phase === "reveal")) pr.hidden = true;
     let lb = $("coopBoard"); if (!lb) { lb = document.createElement("div"); lb.id = "coopBoard"; $("tlStrip").after(lb); }
     lb.hidden = !(co && s.phase === "over"); if (!lb.hidden) lb.innerHTML = boardHTML(s.leaderboard, co.kind, co.rank);
     renderTLControls(s);
