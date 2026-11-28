@@ -157,7 +157,7 @@
     const prev = S; S = s;
     if (!s.me) { if (pid) { pid = null; try { localStorage.removeItem("mbPid"); } catch (e) {} } showJoin(); return; }
     // the "typing" flag can get stuck if the box disappears while focused (screen changed) — clear it
-    { const a = document.activeElement; if (!(a && a.matches("input, textarea") && document.body.contains(a))) document.body.classList.remove("typing"); }
+    kbCheck();
     renderHost(s);
     $("join").hidden = true;
     if (s.type === "timeline") { $("game").hidden = true; $("tl").hidden = false; $("meName").textContent = s.me.name; $("meName").style.color = ""; renderTL(s, prev); return; }
@@ -410,16 +410,21 @@
     });
   }
 
-  // Typing on a phone: hide the control bar so the keyboard doesn't bury the boxes, and keep the box in view
+  // Typing on a phone: hide the control bar only while the keyboard is actually up, so it can't cover the boxes.
+  // Driven by the keyboard itself (visual viewport shrinks), so the bar always comes back when the keyboard goes away.
+  const vv = window.visualViewport;
+  function kbCheck() {
+    const a = document.activeElement;
+    const focused = a && a.matches && a.matches("input, textarea") && !$("hostBar").contains(a);
+    const kbUp = vv ? vv.height < window.innerHeight - 120 : focused;
+    document.body.classList.toggle("typing", !!(focused && kbUp));
+  }
+  if (vv) vv.addEventListener("resize", kbCheck);
   document.addEventListener("focusin", e => {
-    if (e.target.matches("input, textarea") && !$("hostBar").contains(e.target)) {
-      document.body.classList.add("typing");
-      setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
-    }
+    if (e.target.matches("input, textarea") && !$("hostBar").contains(e.target)) setTimeout(() => e.target.scrollIntoView({ block: "center", behavior: "smooth" }), 300);
+    setTimeout(kbCheck, 350);
   });
-  document.addEventListener("focusout", () => setTimeout(() => {
-    const a = document.activeElement; if (!(a && a.matches("input, textarea"))) document.body.classList.remove("typing");
-  }, 150));
+  document.addEventListener("focusout", () => setTimeout(kbCheck, 150));
 
   /* ---------- Host controls (this phone was made host on the TV) ---------- */
   let hbKey = "", hbTeamsOpen = false;
