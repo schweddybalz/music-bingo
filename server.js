@@ -129,6 +129,12 @@ async function playSong(song, retry = 0) {
       if (game.settings.music.haMA)   // Music Assistant streams it to the speaker itself (works with Sonos)
       {
         const maPlay = () => haApi("/api/services/music_assistant/play_media", { entity_id: haEnts()[0], media_id: url, media_type: "track", enqueue: "replace" });
+        // A repeat mode left on (by the Sonos app or Music Assistant) makes the old song loop — turn it off first
+        await haApi("/api/services/media_player/repeat_set", { entity_id: haEnts()[0], repeat: "off" }).catch(() => {});
+        await haApi("/api/services/media_player/shuffle_set", { entity_id: haEnts()[0], shuffle: false }).catch(() => {});
+        // Empty the queue so old songs can't come back after this one
+        await haApi("/api/services/media_player/clear_playlist", { entity_id: haEnts()[0] }).catch(() => {});
+        if (my !== playToken) return;
         try { await maPlay(); }
         catch (e) {
           if (!/simultaneous stream/i.test(e.message)) throw e;
@@ -145,6 +151,7 @@ async function playSong(song, retry = 0) {
       }
       else {
         // Sonos sometimes swaps the queue but keeps playing the old track — stop and clear first
+        await haPlayer("repeat_set", { repeat: "off" }).catch(() => {});
         await haPlayer("media_stop").catch(() => {});
         await haPlayer("clear_playlist").catch(() => {});
         if (my !== playToken) return;
@@ -266,13 +273,14 @@ function judge(cat, ans, truth) {
 /* ---------------- State ---------------- */
 function mergeSettings(saved = {}) {
   const d = {
-    timer: 60, fair: false, allowBuy: false,
+    timer: 60, fair: false, allowBuy: true,
     lights: { enabled: true, blink: true, timesup: true, rooms: [], pick: {} },
     music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt", "poppunk"], decades: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haEntities: [], haName: "" },
   };
   const music = Object.assign({}, d.music, saved.music);
   // one-time upgrade for saved settings: switch on the new genre and decade
   if (!music.v2) { if (!music.genres.includes("poppunk")) music.genres.push("poppunk"); if (!music.decades.includes(1950) && music.decades.includes(1960)) music.decades.unshift(1950); music.v2 = true; }
+  if (!saved.v3) { saved = Object.assign({}, saved, { allowBuy: true, v3: true }); }   // one-time: token trade back on by default
   return Object.assign({}, d, saved, { lights: Object.assign({}, d.lights, saved.lights), music });
 }
 function freshGame(mode = "beginner", keep = {}) {
@@ -528,6 +536,7 @@ function checkBingo(p) {
     game.winners.push({ pid: p.pid, name: p.name, line });
     game.phase = "over";
     toTV({ t: "bingo", name: p.name });
+    lights.celebrate(COLOR_KEYS.map(k => COLORS[k].rgb));
   }
 }
 
@@ -577,6 +586,7 @@ function joinPlayer(name, pid) {
 // A "unit" owns a timeline + tokens: each player, or each team when teams are on.
 const TL_START_TOKENS = 2, TL_MAX_TOKENS = 5, TL_CHALLENGE_SECS = 20;
 const TEAM_NAMES = ["Pink", "Blue", "Green", "Yellow"];
+const TEAM_COLORS = ["#FF3B8D", "#2F8CFF", "#2ECC71", "#FFD60A"];
 let tlTimer = null;
 function clearTlTimer() { clearTimeout(tlTimer); tlTimer = null; }
 
@@ -633,15 +643,18 @@ function tlView() {
     hasSong: !!(t && t.song), endsAt: t && t.endsAt,
     slot: t && t.locked ? t.slot : null, locked: !!(t && t.locked),
     pick: t ? t.slot : null, placedBy: t ? t.placedBy || null : null,   // live pick, so teammates see it move
+    passes: t ? (t.passes || []) : [], waitingOn: t && game.phase === "challenge" ? challengeLeft().map(u => u.name) : [],
     challenges: t ? t.challenges.map(c => ({ pid: c.pid, name: unitById(c.pid) ? unitById(c.pid).name : "?", slot: c.slot })) : [],
     song: reveal && t && t.card ? t.card : null,
     guess: reveal && t ? t.guess : null,
     result: reveal && t ? t.result : null,
   };
 }
+const teamColor = u => u && u.team ? TEAM_COLORS[Number(String(u.pid).replace("team", ""))] : null;
+const hexRgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 function teamsView() {
   if (!teamMode()) return null;
-  return units().map(u => ({ pid: u.pid, name: u.name, timeline: u.timeline, tokens: u.tokens, connected: isOn(u),
+  return units().map(u => ({ pid: u.pid, name: u.name, color: teamColor(u) || "#888", timeline: u.timeline, tokens: u.tokens, connected: isOn(u),
     members: members(u).map(p => ({ pid: p.pid, name: p.name, connected: p.connected })) }));
 }
 
@@ -649,7 +662,7 @@ function tlPlay() {
   if (game.type !== "timeline" || !["ready", "lobby"].includes(game.phase) || !activeId()) return;
   clearTlTimer();
   game.roundNo++;
-  game.tl = { song: null, slot: null, locked: false, guess: { title: "", artist: "" }, challenges: [], endsAt: null, card: null, result: null };
+  game.tl = { song: null, slot: null, locked: false, guess: { title: "", artist: "" }, challenges: [], passes: [], endsAt: null, card: null, result: null };
   if (musicOn()) {
     const song = pickSong();
     if (song) { game.tl.song = song; playSong(song); } else toTV({ t: "toast", msg: "No songs match your pool settings" });
@@ -662,6 +675,11 @@ function tlStartPlacing() {
   clearTlTimer();
   tlTimer = setTimeout(() => tlLock(true), game.settings.timer * 1000);
   broadcast();
+}
+// Who could still challenge: not the active one, online, has a token, hasn't challenged or passed
+function challengeLeft() {
+  const t = game.tl; if (!t) return [];
+  return units().filter(x => x.pid !== activeId() && isOn(x) && x.tokens > 0 && !t.challenges.some(c => c.pid === x.pid) && !(t.passes || []).includes(x.pid));
 }
 function tlLock(timesUp) {
   if (game.phase !== "placing") return;
@@ -720,7 +738,9 @@ function tlCheckWin() {
   if (done.length) {
     for (const u of done) if (!game.winners.some(w => w.pid === u.pid)) game.winners.push({ pid: u.pid, name: u.name, round: game.roundNo });
     game.phase = "over"; clearTlTimer();
-    toTV({ t: "bingo", name: done.map(u => u.name).join(" & ") });
+    const cols = done.map(u => teamColor(u)).filter(Boolean);
+    toTV({ t: "bingo", name: done.map(u => u.name).join(" & "), colors: cols });
+    lights.celebrate(cols.length ? cols.map(hexRgb) : COLOR_KEYS.map(k => COLORS[k].rgb));
   }
 }
 function tlNext() {
@@ -743,8 +763,11 @@ function tlPlayerMsg(p, m) {
     if (!owner || slot < 0 || slot > owner.timeline.length || slot === t.slot || t.challenges.some(c => c.pid === u.pid || c.slot === slot)) return;
     u.tokens--; t.challenges.push({ pid: u.pid, slot });
     toTV({ t: "toast", msg: `HITSTER! ${who(p)} challenges` });
-    const left = units().filter(x => x.pid !== owner.pid && isOn(x) && x.tokens > 0 && !t.challenges.some(c => c.pid === x.pid));
-    if (!left.length) tlEndChallenge(); else broadcast();
+    if (!challengeLeft().length) tlEndChallenge(); else broadcast();
+  }
+  else if (m.t === "tlPass" && !isActive && game.phase === "challenge") {   // "No challenge" — reveal as soon as everyone has passed or challenged
+    t.passes = t.passes || []; if (!t.passes.includes(u.pid)) t.passes.push(u.pid);
+    if (!challengeLeft().length) tlEndChallenge(); else broadcast();
   }
   else if (m.t === "tlSkip" && isActive && game.phase === "placing" && u.tokens > 0) {
     u.tokens--;
@@ -826,6 +849,20 @@ const lights = (() => {
     loadRooms, pickedIn,
     land: rgb => effect(rgb, game.settings.lights.blink ? rgb : null, 3, 400, 300),
     timesUp: rgb => game.settings.lights.timesup && effect(rgb, [255, 0, 0], 4, 350, 250),
+    // Winner: flash their team color (or every game color for a solo winner), then stay on it
+    async celebrate(rgbs) {
+      if (!on()) return;
+      const my = ++run;
+      try {
+        const e = await selected(); last = e; if (!e.length) return;
+        if (!snapshot) { await ha("/api/services/scene/create", { scene_id: "music_bingo_before", snapshot_entities: e }); snapshot = true; }
+        for (let i = 0; i < 10; i++) {
+          if (my !== run) return; await set(e, rgbs[i % rgbs.length], 100); await sleep(450);
+          if (rgbs.length === 1) { if (my !== run) return; await set(e, null, 5); await sleep(300); }
+        }
+        if (my === run) await set(e, rgbs[0], 100);
+      } catch (err) { console.warn("lights:", err.message); }
+    },
     async test() { const e = await selected(); const my = ++run; for (const k of COLOR_KEYS) { if (my !== run) break; await set(e, COLORS[k].rgb, 100); await sleep(600); } return e.length; },
     async restore() { run++; if (!snapshot) return false; await ha("/api/services/scene/turn_on", { entity_id: "scene.music_bingo_before" }); snapshot = false; return true; },
     resetSnapshot() { snapshot = false; },

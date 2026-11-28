@@ -80,7 +80,11 @@
   .slot { width: 18px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
   .slot .tag { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 0.8rem; font-weight: 900; padding: 6px 3px; border-radius: 6px; background: #fff; color: #111; white-space: nowrap; }
   .slot .tag.ch { background: var(--pink); color: #fff; }
+  .ghost { border: 4px dashed #fff; border-radius: 14px; padding: 6px 12px; min-width: 96px; text-align: center; color: #fff; animation: livePick 1.1s ease-in-out infinite; }
+  .ghost .y { font-size: 2rem; font-weight: 900; } .ghost .t { font-size: 0.85rem; font-weight: 800; }
+  @keyframes livePick { 50% { opacity: 0.45; } }
   .slot.on { width: 40px; }
+  .slot.on:has(.ghost) { width: auto; margin: 0 6px; }
   .tok { letter-spacing: 1px; }
   #miniJoin { display: flex; align-items: center; gap: 10px; background: #fff; color: #111; border-radius: 12px; padding: 5px 10px 5px 5px; font-weight: 800; font-size: 0.85rem; }
   #miniJoin[hidden] { display: none; }
@@ -91,6 +95,7 @@
   .hostbtn.on { background: #FFD60A; color: #111; }
   .vol { display: inline-flex; align-items: center; gap: 6px; }
   .vol .vlv { min-width: 74px; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #winFlash { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; transition: opacity 0.2s, background 0.2s; mix-blend-mode: screen; }
   /* Settings sheet */
   #settings .sheet { padding: 0; display: flex; flex-direction: column; max-height: 90vh; width: min(760px, 100%); overflow: hidden; }
   .shead { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px 10px; }
@@ -311,7 +316,7 @@
     if (m.t === "pin") { $("pinGate").style.display = "flex"; return; }
     if (m.t === "state") { $("pinGate").style.display = "none"; MB.syncClock(m.s); render(m.s); }
     else if (m.t === "timesup") { MB.beep(440, 0.4); MB.beep(440, 0.4, 0.5); MB.beep(330, 0.8, 1.0); $("panel").classList.remove("timesup"); void $("panel").offsetWidth; $("panel").classList.add("timesup"); }
-    else if (m.t === "bingo") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner("BINGO!", (S.winners || []).map(w => w.name).join(" & ") || m.name), 150); MB.fanfare(); }
+    else if (m.t === "bingo") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(S.type === "timeline" ? "WINNER!" : "BINGO!", (S.winners || []).map(w => w.name).join(" & ") || m.name), 150); MB.fanfare(); winFlash(m.colors); }
     else if (m.t === "steal") toast(`${m.by} wiped a square from ${m.from}!`);
     else if (m.t === "allin") toast("Everyone has answered");
     else if (m.t === "toast") toast(m.msg);
@@ -388,10 +393,18 @@
       const cards = me.timeline || [];
       const tags = {};
       if (t.slot != null && ["challenge", "judge", "reveal"].includes(s.phase)) (tags[t.slot] = tags[t.slot] || []).push({ n: me.name, ch: false });
+      // while they're still choosing, follow their pick live
+      if (s.phase === "placing" && t.pick != null) (tags[t.pick] = tags[t.pick] || []).push({ n: me.name, ch: false, live: true });
       for (const c of t.challenges) (tags[c.slot] = tags[c.slot] || []).push({ n: c.name, ch: true });
       const addSlot = i => {
         const sl = document.createElement("div"); sl.className = "slot" + (tags[i] ? " on" : "");
-        (tags[i] || []).forEach(x => { const g = document.createElement("div"); g.className = "tag" + (x.ch ? " ch" : ""); g.textContent = x.n; sl.append(g); });
+        (tags[i] || []).forEach(x => {
+          if (x.live) {   // a "?" card where they're thinking of putting it
+            const g = document.createElement("div"); g.className = "ghost"; if (me.color) g.style.borderColor = me.color;
+            g.innerHTML = `<div class="y">?</div><div class="t">${MB.esc(x.n)}</div>`; sl.append(g); return;
+          }
+          const g = document.createElement("div"); g.className = "tag" + (x.ch ? " ch" : ""); g.textContent = x.n; sl.append(g);
+        });
         strip.append(sl);
       };
       cards.forEach((c, i) => {
@@ -409,6 +422,17 @@
     prevPhase = s.phase;
   }
 
+  // Whole screen flashes the winning team's color (or all game colors for a solo winner)
+  function winFlash(colors) {
+    const cols = colors && colors.length ? colors : ["#FF3B8D", "#2F8CFF", "#2ECC71", "#FFD60A", "#8B3DFF"];
+    let f = $("winFlash"); if (!f) { f = document.createElement("div"); f.id = "winFlash"; document.body.append(f); }
+    let i = 0; clearInterval(window._wf);
+    window._wf = setInterval(() => {
+      f.style.background = i % 2 && cols.length === 1 ? "transparent" : cols[i % cols.length];
+      f.style.opacity = i % 2 && cols.length === 1 ? 0 : 0.55;
+      if (++i > 14) { clearInterval(window._wf); f.style.opacity = 0; }
+    }, 380);
+  }
   function renderTLControls(s) {
     const box = $("controls"), t = s.tl;
     const keep = s.phase === "judge" && box.dataset.phase === "tl-judge" && box.dataset.round == s.roundNo;
@@ -423,8 +447,8 @@
       return g; };
     const status = txt => { const st = document.createElement("span"); st.className = "status"; st.textContent = txt; return st; };
     if (s.phase === "ready") box.append(btn(spot ? "▶ Play song" : "Song is playing — go!", "pink", () => conn.send({ t: "tlPlay" })));
-    else if (s.phase === "placing") { box.append(status(t.slot != null ? "Placed — waiting to lock in" : "Placing…"), btn("Lock now", "primary", () => conn.send({ t: "tlLockNow" }))); const m = mc(); if (m) box.append(m); }
-    else if (s.phase === "challenge") { box.append(status(`${t.challenges.length} challenge${t.challenges.length === 1 ? "" : "s"}`), btn("Reveal now", "primary", () => conn.send({ t: "tlEndChallenge" }))); const m = mc(); if (m) box.append(m); }
+    else if (s.phase === "placing") { box.append(status(t.pick != null ? "Thinking about it…" : "Placing…"), btn("Lock now", "primary", () => conn.send({ t: "tlLockNow" }))); const m = mc(); if (m) box.append(m); }
+    else if (s.phase === "challenge") { box.append(status(`${t.challenges.length} challenge${t.challenges.length === 1 ? "" : "s"}` + ((t.waitingOn || []).length ? ` · waiting on ${t.waitingOn.join(", ")}` : "")), btn("Reveal now", "primary", () => conn.send({ t: "tlEndChallenge" }))); const m = mc(); if (m) box.append(m); }
     else if (s.phase === "judge") { box.append(tlTruthForm()); }
     else if (s.phase === "reveal") {
       const g = t.guess || {}, me = units(s).find(p => p.pid === t.turnPid);
@@ -459,6 +483,7 @@
       const tlHot = n9 && p.pid === s.tl.turnPid && ["placing", "challenge", "judge"].includes(s.phase);
       el.className = "pl" + (p.connected ? "" : " off") + (winners.has(p.pid) ? " winner" : p.pid === s.tl.turnPid ? " right" : "") + (tlHot ? " hot" : n9 ? " near" : "");
       const n = (p.timeline || []).length;
+      if (p.color) { el.style.background = `linear-gradient(${p.color}55, ${p.color}22)`; el.style.borderTop = `8px solid ${p.color}`; }
       el.innerHTML = `<div class="top"><span class="nm">${winners.has(p.pid) ? "🏆 " : p.pid === s.tl.turnPid ? "▶ " : ""}${MB.esc(p.name)}</span><span class="st">${p.connected ? "" : "away"}</span></div>
         <div class="ans"><span>🃏 ${n} / ${s.target}</span><span class="tok">${"🪙".repeat(p.tokens || 0) || "no tokens"}</span></div>
         ${p.members ? `<div class="note" style="font-size:0.85em">${p.members.map(m => MB.esc(m.name) + (m.connected ? "" : " (away)")).join(", ") || "no players yet"}</div>` : ""}
@@ -504,6 +529,7 @@
     s.players.forEach(p => {
       const c = document.createElement("div"); c.className = "chip" + (p.connected ? "" : " off");
       c.innerHTML = `<span>${MB.esc(p.name)}</span>` + (s.teamMode && p.team ? `<span class="note">${MB.esc(teamName(p.team) || "")}</span>` : "");
+      const tc = s.teamMode && ((s.teams || []).find(t => t.pid === p.team) || {}).color; if (tc) { c.style.background = tc + "44"; c.style.boxShadow = `inset 0 0 0 3px ${tc}`; }
       const x = document.createElement("button"); x.className = "x"; x.textContent = "✕"; x.title = "Remove";
       x.onclick = () => conn.send({ t: "kick", pid: p.pid });
       c.append(x); box.append(c);
