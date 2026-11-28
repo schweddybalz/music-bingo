@@ -147,9 +147,9 @@
     else if (m.t === "joined") { pid = m.pid; try { localStorage.setItem("mbPid", pid); } catch (e) {} }
     else if (m.t === "state") { MB.syncClock(m.s); render(m.s); }
     else if (m.t === "teamGuess") {   // a teammate is typing the title/artist
-      tlDraft = { title: m.guess.title, artist: m.guess.artist };
-      const ins = document.querySelectorAll(".tlinput");
-      if (ins.length === 2) { if (document.activeElement !== ins[0]) ins[0].value = m.guess.title; if (document.activeElement !== ins[1]) ins[1].value = m.guess.artist; }
+      tlDraft = { title: m.guess.title, artist: m.guess.artist, year: m.guess.year || "" };
+      const ins = document.querySelectorAll(".tlinput"), vals = [m.guess.title, m.guess.artist, m.guess.year || ""];
+      ins.forEach((el, i) => { if (i < 3 && document.activeElement !== el) el.value = vals[i]; });
     }
   }
 
@@ -291,12 +291,23 @@
         `${t.song.title} — ${t.song.artist} (${t.song.year})` + (r.token ? ` · ${mine ? "you" : an} earned a 🪙` : ""));
     }
     else if (s.phase === "over") T(s.winners.some(w => w.pid === me.pid) ? "🏆 You win!" : "🏆 " + s.winners.map(w => w.name).join(" & ") + " wins!", "");
+    const co = s.coop;
+    if (co) {   // co-op wording
+      if (s.phase === "ready") T("Next song", "Listen…");
+      else if (s.phase === "placing") T("Where does it go?", "Work it out together — anyone can move it");
+      else if (s.phase === "reveal" && t.song && t.result && t.result.coop) {
+        const p = t.result.coop;
+        T(p.place ? "✅ Right spot!" : "❌ Wrong spot", `${t.song.title} — ${t.song.artist} (${t.song.year}) · +${p.total} points`);
+      } else if (s.phase === "over") T(co.rank === 1 ? "🏆 New record!" : co.kind === "race" ? "🏁 Finished!" : "💥 Game over", `${co.score.toLocaleString()} points in ${co.rounds} rounds` + (co.rank ? ` · #${co.rank} all time` : ""));
+    }
     if (["placing", "challenge"].includes(s.phase) && t.endsAt) {
       $("tlTimer").hidden = false;
       const upd = () => $("tlTimer").textContent = Math.ceil(Math.max(0, t.endsAt - MB.now()) / 1000);
       upd(); tlTick = setInterval(upd, 250);
     }
-    $("tlTokens").textContent = (me.tokens ? "🪙".repeat(me.tokens) : "No tokens") + `   ·   🃏 ${me.timeline.length} / ${s.target}`;
+    $("tlTokens").textContent = s.coop
+      ? `⭐ ${s.coop.score.toLocaleString()}   ·   🔥 ${s.coop.streak}   ·   🃏 ${me.timeline.length}${s.coop.kind === "race" ? " / " + s.target : ""}` + (s.coop.kind === "strikes" ? "   ·   " + "❌".repeat(s.coop.strikes) + "⬜".repeat(Math.max(0, 3 - s.coop.strikes)) : "")
+      : (me.tokens ? "🪙".repeat(me.tokens) : "No tokens") + `   ·   🃏 ${me.timeline.length} / ${s.target}`;
 
     const act = $("tlAction");
     const key = s.roundNo + ":" + s.phase + ":" + mine + ":" + t.endsAt;
@@ -306,22 +317,25 @@
     if (focused && !rebuildInputs) { rebuildSlots(s); return; }
     act.innerHTML = "";
     if (mine && s.phase === "placing") {
-      if (rebuildInputs) { tlDraft = { title: "", artist: "" }; mySlot = null; }
-      const h = document.createElement("div"); h.className = "note"; h.style.marginBottom = "6px"; h.textContent = "Name the song and artist for a bonus token (optional):";
+      if (rebuildInputs) { tlDraft = { title: "", artist: "", year: "" }; mySlot = null; }
+      const h = document.createElement("div"); h.className = "note"; h.style.marginBottom = "6px";
+      h.textContent = s.coop ? "Bonus points: title +25, artist +25, exact year +50 (optional):" : "Name the song and artist for a bonus token (optional):";
       const ti = Object.assign(document.createElement("input"), { className: "tlinput", placeholder: "Song title", value: tlDraft.title, autocomplete: "off" });
       const ar = Object.assign(document.createElement("input"), { className: "tlinput", placeholder: "Artist", value: tlDraft.artist, autocomplete: "off" });
-      const sendGuess = () => { tlDraft = { title: ti.value, artist: ar.value }; clearTimeout(tlDeb); tlDeb = setTimeout(() => conn.send({ t: "tlGuess", title: ti.value, artist: ar.value }), 300); };
-      ti.oninput = ar.oninput = sendGuess;
+      const yr = Object.assign(document.createElement("input"), { className: "tlinput", placeholder: "Exact year", value: tlDraft.year || "", autocomplete: "off", inputMode: "numeric", maxLength: 4 });
+      const guessMsg = () => ({ t: "tlGuess", title: ti.value, artist: ar.value, year: s.coop ? yr.value : "" });
+      const sendGuess = () => { tlDraft = { title: ti.value, artist: ar.value, year: yr.value }; clearTimeout(tlDeb); tlDeb = setTimeout(() => conn.send(guessMsg()), 300); };
+      ti.oninput = ar.oninput = yr.oninput = sendGuess;
       const slots = document.createElement("div"); slots.id = "tlSlots"; slots.className = "tllist";
       const row = document.createElement("div"); row.className = "row2";
       const lock = Object.assign(document.createElement("button"), { className: "btn pink", textContent: "Final answer" });
       lock.disabled = mySlot == null;
-      lock.onclick = () => { clearTimeout(tlDeb); conn.send({ t: "tlGuess", title: ti.value, artist: ar.value }); conn.send({ t: "tlLock" }); };
+      lock.onclick = () => { clearTimeout(tlDeb); conn.send(guessMsg()); conn.send({ t: "tlLock" }); };
       lock.id = "tlLockBtn";
-      const skip = Object.assign(document.createElement("button"), { className: "btn", textContent: "Skip song (1 🪙)" });
-      skip.disabled = me.tokens < 1; skip.onclick = () => conn.send({ t: "tlSkip" });
+      const skip = Object.assign(document.createElement("button"), { className: "btn", textContent: s.coop ? "Skip song (−25)" : "Skip song (1 🪙)" });
+      skip.disabled = !s.coop && me.tokens < 1; skip.onclick = () => conn.send({ t: "tlSkip" });
       row.append(lock, skip);
-      act.append(h, ti, ar, slots, row);
+      act.append(h, ti, ar); if (s.coop) act.append(yr); act.append(slots, row);
       rebuildSlots(s);
     } else if (!mine && s.phase === "challenge" && active) {
       const passed = (t.passes || []).includes(me.pid);
@@ -346,7 +360,7 @@
       active.timeline.forEach(c => list.append(card(c)));
       act.append(h, list);
     }
-    if (s.settings.allowBuy && mine && ["ready", "placing"].includes(s.phase) && me.tokens >= 3) {
+    if (s.settings.allowBuy && !s.coop && mine && ["ready", "placing"].includes(s.phase) && me.tokens >= 3) {
       const b = Object.assign(document.createElement("button"), { className: "btn", textContent: "Buy a free card (3 🪙)" });
       b.style.cssText = "width:100%;margin-top:10px"; b.onclick = () => conn.send({ t: "tlBuy" }); act.append(b);
     }
@@ -362,7 +376,7 @@
   // Pick your team in the lobby; once the game starts only the TV/host can move people
   function renderTeamPick(s) {
     const box = $("tlTeam"); box.innerHTML = "";
-    if (!s.teamMode || !s.teams || s.phase !== "lobby") return;
+    if (!s.teamMode || !s.teams || s.coop || s.phase !== "lobby") return;
     const h = document.createElement("div"); h.className = "tp-h"; h.textContent = "Pick your team"; box.append(h);
     const row = document.createElement("div"); row.className = "tp-row";
     s.teams.forEach(t => {
@@ -424,7 +438,8 @@
         else if (s.phase === "judge") answerForm(main, "timeline", truth => send("tlReveal", { truth }));
         else if (s.phase === "reveal") {
           const res = t.result || {};
-          main.append(B(res.token ? "Take token back" : "🪙 Gimme dat 🍔", () => send("tlToken", { grant: !res.token })), B("Next turn", () => send("tlNext"), "pink"));
+          if (!s.coop) main.append(B(res.token ? "Take token back" : "🪙 Gimme dat 🍔", () => send("tlToken", { grant: !res.token })));
+          main.append(B(s.coop ? "Next song" : "Next turn", () => send("tlNext"), "pink"));
         }
       }
     }

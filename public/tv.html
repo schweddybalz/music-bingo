@@ -100,6 +100,15 @@
   .vol { display: inline-flex; align-items: center; gap: 6px; }
   .vol .vlv { min-width: 74px; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
   #winFlash { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; transition: opacity 0.2s, background 0.2s; mix-blend-mode: screen; }
+  #coopBoard, #coopBoardL { width: min(640px, 92%); margin: 18px auto 0; text-align: left; }
+  #coopBoardL h3 { text-align: center; } #coopBoardL table { width: 100%; border-collapse: collapse; } #coopBoardL td { padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); } #coopBoardL td.sc { font-weight: 900; text-align: right; }
+  #coopBoard h3 { margin: 0 0 8px; text-align: center; }
+  #coopBoard table { width: 100%; border-collapse: collapse; font-size: 1.05rem; }
+  #coopBoard td { padding: 6px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  #coopBoard td.sc { font-weight: 900; text-align: right; }
+  #coopBoard tr.me td { background: rgba(255,214,10,0.25); }
+  .coopStats { display: flex; gap: 14px; flex-wrap: wrap; align-items: baseline; }
+  .coopStats .big { font-size: 2.2em; font-weight: 900; }
   /* Settings sheet */
   #settings .sheet { padding: 0; display: flex; flex-direction: column; max-height: 90vh; width: min(760px, 100%); overflow: hidden; }
   .shead { display: flex; justify-content: space-between; align-items: center; padding: 18px 24px 10px; }
@@ -225,8 +234,9 @@
         <h3>Timeline</h3>
         <div class="row"><label>Cards to win</label><input id="setTarget" class="num" type="number" min="3" max="20"></div>
         <div class="row" style="margin-top:8px"><label>Play as</label>
-          <select id="setTeams"><option value="0">Everyone for themselves</option><option value="2">2 teams</option><option value="3">3 teams</option><option value="4">4 teams</option></select></div>
-        <p class="note" id="teamsNote">Teams share one timeline and one set of tokens; anyone on the team can place the card. Applies when a Timeline game starts.</p>
+          <select id="setTeams"><option value="0">Everyone for themselves</option><option value="2">2 teams</option><option value="3">3 teams</option><option value="4">4 teams</option><option value="race">Co-op: race to target</option><option value="strikes">Co-op: 3 strikes</option></select></div>
+        <p class="note" id="teamsNote">Teams share one timeline and one set of tokens; anyone on the team can place the card. Applies when a Timeline game starts. Co-op: everyone plays together for points — no tokens or challenges; skipping costs 25 points.</p>
+        <button class="btn small" id="clearLb">Clear co-op leaderboard</button>
         <label class="check"><input type="checkbox" id="setBuy"> Allow trading 3 tokens for a free card</label>
         <h3>Color count this game</h3>
         <div class="tally" id="tally"></div>
@@ -321,6 +331,8 @@
     if (m.t === "state") { $("pinGate").style.display = "none"; MB.syncClock(m.s); render(m.s); }
     else if (m.t === "timesup") { MB.beep(440, 0.4); MB.beep(440, 0.4, 0.5); MB.beep(330, 0.8, 1.0); $("panel").classList.remove("timesup"); void $("panel").offsetWidth; $("panel").classList.add("timesup"); }
     else if (m.t === "bingo") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(S.type === "timeline" ? "WINNER!" : "BINGO!", (S.winners || []).map(w => w.name).join(" & ") || m.name), 150); MB.fanfare(); winFlash(m.colors); }
+    else if (m.t === "coopOver") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(m.rank === 1 ? "NEW RECORD!" : m.kind === "race" ? "FINISHED!" : "GAME OVER", m.score.toLocaleString() + " points"), 150);
+      if (m.rank === 1 || m.kind === "race") { MB.fanfare(); winFlash(m.rank === 1 ? null : ["#FF3B8D"]); } else winFlash(["#ff0000"]); }
     else if (m.t === "steal") toast(`${m.by} wiped a square from ${m.from}!`);
     else if (m.t === "allin") toast("Everyone has answered");
     else if (m.t === "toast") toast(m.msg);
@@ -369,8 +381,11 @@
     $("panel").style.background = ""; $("panel").style.color = "";
     $("timer").hidden = $("bar").hidden = true;
     const phaseText = { ready: "Play a song", placing: "is placing the song…", challenge: "HITSTER! Challenges open", judge: "What's the answer?", reveal: "", over: "" }[s.phase] || "";
-    $("catName").textContent = me ? (s.phase === "over" ? "🏆 " + s.winners.map(w => w.name).join(" & ") + " wins!" : me.name + "'s turn") : "Waiting for players";
-    $("catSub").textContent = s.phase === "placing" && me ? me.name + " " + phaseText : phaseText;
+    const co = s.coop;
+    $("catName").textContent = co ? (s.phase === "over" ? (co.rank === 1 ? "🏆 New record!" : co.kind === "race" ? "🏁 Finished!" : "💥 Game over") : co.name)
+      : me ? (s.phase === "over" ? "🏆 " + s.winners.map(w => w.name).join(" & ") + " wins!" : me.name + "'s turn") : "Waiting for players";
+    $("catSub").textContent = co && s.phase === "over" ? `${co.score.toLocaleString()} points · ${co.rounds} rounds` + (co.rank ? ` · #${co.rank} all time` : "")
+      : s.phase === "placing" && me ? (co ? "Where does it go? Work it out together…" : me.name + " " + phaseText) : phaseText;
     $("catName").style.fontSize = "clamp(2rem, 4.5vw, 4.5rem)";
     if (["placing", "challenge"].includes(s.phase) && t.endsAt) {
       $("timer").hidden = $("bar").hidden = false;
@@ -387,6 +402,10 @@
     if (song) {
       const r = t.result || {};
       $("songTitle").textContent = "🎵 " + song.title;
+      if (co && r.coop) {
+        const p = r.coop, bits = [p.place ? "+" + p.place + " right spot" : "❌ wrong spot", p.title && "+" + p.title + " title", p.artist && "+" + p.artist + " artist", p.year && "+" + p.year + " exact year"].filter(Boolean);
+        $("songMeta").textContent = song.artist + " · " + song.year + " — " + bits.join(" · ") + (p.mult > 1 ? ` · ×${p.mult} streak` : "") + ` = +${p.total}`;
+      } else
       $("songMeta").textContent = song.artist + " · " + song.year + " — " +
         (r.activeCorrect ? "✅ " + me.name + " got it" : r.winnerPid ? "⚡ " + r.winnerName + " stole it!" : "❌ Nobody gets it") +
         (r.token ? " · 🪙 +1 token for naming it" : "");
@@ -429,6 +448,8 @@
       });
       addSlot(cards.length);
     }
+    let lb = $("coopBoard"); if (!lb) { lb = document.createElement("div"); lb.id = "coopBoard"; $("tlStrip").after(lb); }
+    lb.hidden = !(co && s.phase === "over"); if (!lb.hidden) lb.innerHTML = boardHTML(s.leaderboard, co.kind, co.rank);
     renderTLControls(s);
     prevPhase = s.phase;
   }
@@ -475,7 +496,7 @@
     else if (s.phase === "judge") { box.append(tlTruthForm()); }
     else if (s.phase === "reveal") {
       const g = t.guess || {}, me = units(s).find(p => p.pid === t.turnPid);
-      if (me) {
+      if (me && !s.coop) {
         const gl = document.createElement("div"); gl.className = "status"; gl.style.cssText = "width:100%;text-align:center;font-size:1.15rem";
         const typed = (g.title || g.artist) ? `“${g.title || "—"}” by “${g.artist || "—"}”` : "nothing";
         gl.textContent = `${me.name} named: ${typed}`;
@@ -485,8 +506,15 @@
       }
       const m = mc(); if (m) box.append(m);
       box.append(btn("Change answer", "minor", () => { box.innerHTML = ""; box.append(tlTruthForm(t.song), btn("Cancel", "minor", cancelEdit)); editingTruth = s.roundNo; }),
-                 btn("Next turn", "pink", () => conn.send({ t: "tlNext" })));
+                 btn(s.coop ? "Next song" : "Next turn", "pink", () => conn.send({ t: "tlNext" })));
     } else if (s.phase === "over") box.append(btn("New game: Timeline", "pink", () => conn.send({ t: "newgame", gameType: "timeline" })), btn("New game: Bingo", "primary", () => conn.send({ t: "newgame", gameType: "bingo" })));
+  }
+  // Co-op leaderboard (top 10)
+  function boardHTML(lbAll, kind, hiRank) {
+    const list = ((lbAll || {})[kind] || []).slice(0, 10);
+    const title = kind === "race" ? "🏁 Co-op race — best runs" : "💥 3 Strikes — best runs";
+    if (!list.length) return `<h3>${title}</h3><p class="note">No runs yet. Be the first!</p>`;
+    return `<h3>${title}</h3><table>` + list.map((e, i) => `<tr class="${i + 1 === hiRank ? "me" : ""}"><td>${i + 1}</td><td>${MB.esc(e.name)}</td><td class="sc">${e.score.toLocaleString()}</td><td class="note">${kind === "race" ? "to " + e.target + " in " + e.rounds + " rds" : e.cards + " cards · " + e.rounds + " rds"}</td><td class="note">${new Date(e.date).toLocaleDateString()}</td></tr>`).join("") + "</table>";
   }
   function tlTruthForm(prev) {
     const wrap = document.createElement("div"); wrap.className = "truth"; wrap.style.flexWrap = "wrap";
@@ -507,6 +535,17 @@
       el.className = "pl" + (p.connected ? "" : " off") + (winners.has(p.pid) ? " winner" : p.pid === s.tl.turnPid ? " right" : "") + (tlHot ? " hot" : n9 ? " near" : "");
       const n = (p.timeline || []).length;
       if (p.color) { el.style.background = `linear-gradient(${p.color}55, ${p.color}22)`; el.style.borderTop = `8px solid ${p.color}`; }
+      if (s.coop) {   // one big scoreboard tile
+        const c = s.coop, mult = c.streak >= 5 ? 2 : c.streak >= 3 ? 1.5 : 1;
+        el.innerHTML = `<div class="top"><span class="nm">🤝 ${MB.esc(p.name)}</span><span class="st">${c.kind === "race" ? "Race to " + s.target : "3 strikes"}</span></div>
+          <div class="coopStats"><span class="big">${c.score.toLocaleString()}</span><span>points</span></div>
+          <div class="ans"><span>🃏 ${n}${c.kind === "race" ? " / " + s.target : ""}</span><span>Round ${c.rounds + (["over", "reveal"].includes(s.phase) ? 0 : 1)}</span></div>
+          <div class="ans"><span>🔥 Streak ${c.streak}${mult > 1 ? " (×" + mult + ")" : ""}</span>${c.kind === "strikes" ? `<span>${"❌".repeat(c.strikes)}${"⬜".repeat(Math.max(0, 3 - c.strikes))}</span>` : ""}</div>
+          ${c.skips ? `<div class="note">Skipped ${c.skips}</div>` : ""}
+          ${p.members ? `<div class="note" style="font-size:0.85em">${p.members.map(m => MB.esc(m.name)).join(", ")}</div>` : ""}
+          <div class="note" style="font-size:0.8rem">${(p.timeline || []).map(c => c.year).join(" · ")}</div>`;
+        box.append(el); return;
+      }
       el.innerHTML = `<div class="top"><span class="nm">${winners.has(p.pid) ? "🏆 " : p.pid === s.tl.turnPid ? "▶ " : ""}${MB.esc(p.name)}</span><span class="st">${p.connected ? "" : "away"}</span></div>
         <div class="ans"><span>🃏 ${n} / ${s.target}</span><span class="tok">${"🪙".repeat(p.tokens || 0) || "no tokens"}</span></div>
         ${p.members ? `<div class="note" style="font-size:0.85em">${p.members.map(m => MB.esc(m.name) + (m.connected ? "" : " (away)")).join(", ") || "no players yet"}</div>` : ""}
@@ -540,12 +579,26 @@
     let tp = $("lobbyTeams");
     if (!tp) { tp = document.createElement("div"); tp.id = "lobbyTeams"; tp.className = "row"; tp.style.marginBottom = "18px"; $("lobbyPlayers").before(tp); }
     tp.innerHTML = ""; tp.hidden = s.type !== "timeline" || s.phase !== "lobby";
+    let lb = $("lobbyBoard");
+    if (!lb) { lb = document.createElement("div"); lb.id = "lobbyBoard"; lb.style.cssText = "width:min(640px,92%);margin:0 auto 18px"; tp.after(lb); }
+    lb.hidden = true;
     if (!tp.hidden) {
-      const cur = s.teamMode ? s.teamCount : 0;
+      const cur = s.coop ? s.coop.kind : s.teamMode ? s.teamCount : 0;
       [[0, "Everyone for themselves"], [2, "2 teams"], [3, "3 teams"], [4, "4 teams"]].forEach(([n, label]) => {
         const b = btn(label, n === cur ? "primary" : "", () => conn.send({ t: "teamsNow", teams: n > 0, teamCount: n || 2 }));
         tp.append(b);
       });
+      [["race", "🤝 Co-op: race to " + s.target], ["strikes", "🤝 Co-op: 3 strikes"]].forEach(([k, label]) =>
+        tp.append(btn(label, k === cur ? "pink" : "", () => conn.send({ t: "coopNow", kind: k, name: (s.coop && s.coop.name) || undefined }))));
+      if (s.coop) {   // name the group + show the high scores
+        const nm = document.createElement("input"); nm.placeholder = "Group name"; nm.value = s.coop.name; nm.maxLength = 30;
+        nm.style.cssText = "padding:10px 12px;border-radius:10px;border:0;font-size:1rem;width:220px";
+        nm.onchange = () => conn.send({ t: "coopName", name: nm.value.trim() || "The Crew" });
+        const w = document.createElement("div"); w.style.cssText = "width:100%;display:flex;gap:10px;align-items:center;justify-content:center;margin-top:6px";
+        const l = document.createElement("span"); l.className = "note"; l.textContent = "Playing as";
+        w.append(l, nm); tp.append(w);
+        lb.hidden = false; lb.innerHTML = `<div id="coopBoardL">${boardHTML(s.leaderboard, s.coop.kind, 0)}</div>`;
+      }
     }
     const box = $("lobbyPlayers"); box.innerHTML = "";
     const teamName = id => ((s.teams || []).find(t => t.pid === id) || {}).name;
@@ -803,12 +856,13 @@
   $("setTimer").onchange = e => conn.send({ t: "settings", timer: Number(e.target.value) });
   $("setFair").onchange = e => conn.send({ t: "settings", fair: e.target.checked });
   $("setBuy").onchange = e => conn.send({ t: "settings", allowBuy: e.target.checked });
-  $("setTeams").onchange = e => { const n = Number(e.target.value);
-    if (S.phase === "lobby" && S.type === "timeline") conn.send({ t: "teamsNow", teams: n > 0, teamCount: n || 2 });
-    else conn.send({ t: "teamSettings", teamMode: n > 0, teamCount: n || 2 }); };
+  $("setTeams").onchange = e => { const v = e.target.value, co = ["race", "strikes"].includes(v) ? v : null, n = co ? 0 : Number(v);
+    if (S.phase === "lobby" && S.type === "timeline") conn.send(co ? { t: "coopNow", kind: co } : { t: "teamsNow", teams: n > 0, teamCount: n || 2 });
+    else conn.send({ t: "teamSettings", coop: co, teamMode: n > 0, teamCount: n || 2 }); };
+  $("clearLb").onclick = e => { const b = e.target; if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = "Tap again to clear all scores"; setTimeout(() => { b.dataset.sure = ""; b.textContent = "Clear co-op leaderboard"; }, 3000); return; } b.dataset.sure = ""; b.textContent = "Cleared"; conn.send({ t: "clearLeaderboard" }); };
   $("shuffleTeams").onclick = () => conn.send({ t: "shuffleTeams" });
   $("newBeg").onclick = () => { conn.send({ t: "newgame", mode: "beginner", gameType: "bingo" }); $("settings").classList.remove("open"); };
-  $("newTl").onclick = () => { const n = Number($("setTeams").value); conn.send({ t: "newgame", gameType: "timeline", teams: n > 0, teamCount: n || 2 }); $("settings").classList.remove("open"); };
+  $("newTl").onclick = () => { const v = $("setTeams").value, co = ["race", "strikes"].includes(v) ? v : null, n = co ? 0 : Number(v); conn.send({ t: "newgame", gameType: "timeline", coop: co, teams: n > 0, teamCount: n || 2 }); $("settings").classList.remove("open"); };
   $("setTarget").onchange = e => conn.send({ t: "target", target: Number(e.target.value) });
   $("newExp").onclick = () => { conn.send({ t: "newgame", mode: "expert", gameType: "bingo" }); $("settings").classList.remove("open"); };
   $("showQr").onclick = () => { showLobby = true; $("settings").classList.remove("open"); render(S); };
@@ -822,7 +876,7 @@
     if (document.activeElement !== $("setTimer")) $("setTimer").value = s.settings.timer;
     $("setFair").checked = s.settings.fair;
     $("setBuy").checked = !!s.settings.allowBuy;
-    if (document.activeElement !== $("setTeams")) $("setTeams").value = s.nextTeamMode ? String(s.nextTeamCount || 2) : "0";
+    if (document.activeElement !== $("setTeams")) $("setTeams").value = s.nextCoop ? s.nextCoop : s.nextTeamMode ? String(s.nextTeamCount || 2) : "0";
     $("teamTools").hidden = !s.teamMode;
     if (document.activeElement !== $("setTarget")) $("setTarget").value = s.target;
     $("tally").innerHTML = Object.entries(s.tally).map(([k, n]) => `<div style="background:${s.colors[k].hex}">${k} ${n}</div>`).join("");

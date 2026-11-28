@@ -35,6 +35,7 @@ const BUILTIN = fs.readFileSync(path.join(__dirname, "songs.txt"), "utf8").split
 let playlists = readJSON("playlists.json", {});   // id -> {name, tracks:[...]}
 let played = new Set(readJSON("played.json", []));
 let yearFix = readJSON("yearfix.json", {});        // songKey -> corrected year
+let leaderboard = readJSON("leaderboard.json", { race: [], strikes: [] });   // co-op best runs
 let ripped = readJSON("ripped.json", []);          // songs the host ripped up: [{key,title,artist,year}]
 const rippedKeys = () => new Set(ripped.map(r => r.key));
 const songYear = s => yearFix[songKey(s)] || s.year;
@@ -288,7 +289,8 @@ function freshGame(mode = "beginner", keep = {}) {
     id: id(), mode, phase: "lobby", // lobby | ready | spinning | answering | locked | reveal | over
     type: keep.type || "bingo",     // bingo | timeline
     teamMode: !!keep.teamMode, teamCount: keep.teamCount || 2, teams: null,
-    target: 10, turn: 0, tl: null,
+    coop: keep.coop || null,   // co-op Timeline: { kind: "race" | "strikes", name, score, ... }
+    target: keep.target || 10, turn: 0, tl: null,
     players: keep.players || {},
     round: null, roundNo: 0, winners: [],
     tally: Object.fromEntries(COLOR_KEYS.map(k => [k, 0])),
@@ -345,6 +347,7 @@ function baseView(reveal) {
     colors: COLORS, categories: CATEGORIES,
     type: game.type, target: game.target,
     tl: tlView(), teamMode: teamMode(), teamCount: game.teamCount || 2, teams: teamsView(),
+    coop: game.coop, leaderboard: game.type === "timeline" ? leaderboard : null,
     serverNow: Date.now(),
   };
 }
@@ -355,6 +358,7 @@ function tvView() {
   v.lightsConfigured = !!(HA_URL && HA_TOKEN);
   v.lights = game.settings.lights;
   v.pinRequired = !!HOST_PIN;
+  v.nextCoop = game.nextCoop !== undefined ? game.nextCoop : game.coop && game.coop.kind;
   v.nextTeamMode = game.nextTeamMode ?? !!game.teamMode; v.nextTeamCount = game.nextTeamCount || game.teamCount || 2;
   const pool = songPool();
   v.music = Object.assign({}, game.settings.music, {
@@ -555,13 +559,19 @@ function nextRound(force) {
 function newGame(mode, type, opts = {}) {
   clearRoundTimer(); clearTlTimer();
   type = type || game.type;
-  const teamOn = "teams" in opts ? !!opts.teams : !!game.teamMode;
-  const teamCount = Math.max(2, Math.min(4, Number(opts.teamCount || game.teamCount || 2)));
+  const coopKind = type === "timeline" ? ("coop" in opts ? opts.coop : (game.coop && game.coop.kind)) : null;
+  const coopName = String(opts.coopName || (game.coop && game.coop.name) || game.coopName || "The Crew").slice(0, 30);
+  const teamOn = coopKind ? true : "teams" in opts ? !!opts.teams : !!game.teamMode;
+  const teamCount = coopKind ? 1 : Math.max(2, Math.min(4, Number(opts.teamCount || game.teamCount || 2)));
   const players = {};
   for (const p of Object.values(game.players)) players[p.pid] = { pid: p.pid, name: p.name, connected: p.connected, host: p.host, team: p.team, card: makeCard(), marks: emptyMarks() };
-  game = freshGame(mode || game.mode, { players, settings: game.settings, type, teamMode: teamOn, teamCount });
+  const keepCount = game.teamCount;
+  game = freshGame(mode || game.mode, { players, settings: game.settings, type, target: game.target, teamMode: teamOn, teamCount: coopKind ? (keepCount || 2) : teamCount,
+    coop: coopKind ? { kind: coopKind, name: coopName, score: 0, streak: 0, bestStreak: 0, strikes: 0, rounds: 0, skips: 0, bonus: 0, rank: null, done: false } : null });
+  game.coopName = coopName;
   if (type === "timeline") {
-    if (teamOn) { const old = Object.values(players).map(p => p.team); makeTeams(teamCount); Object.values(game.players).forEach((p, i) => { if (old[i] && game.teams[old[i]]) p.team = old[i]; }); balanceTeams(false); }
+    if (coopKind) { makeTeams(1); game.teams.team0.name = coopName; for (const p of Object.values(game.players)) p.team = "team0"; }
+    else if (teamOn) { const old = Object.values(players).map(p => p.team); makeTeams(teamCount); Object.values(game.players).forEach((p, i) => { if (old[i] && game.teams[old[i]]) p.team = old[i]; }); balanceTeams(false); }
     else for (const p of Object.values(game.players)) tlSetup(p);
   }
   broadcast();
@@ -723,12 +733,16 @@ function tlReveal(truth, auto) {
     const c = t.challenges.find(c => owner && slotOk(owner.timeline, c.slot, y));
     if (c) winnerPid = c.pid;
   }
+  if (game.coop) {
+    if (t.coopSnap) game.coop = Object.assign({}, t.coopSnap); else t.coopSnap = Object.assign({}, game.coop);
+    t.coopPts = coopScore(winnerPid === activeId(), t.guess, t.card);
+  }
   let token = false;
-  if (owner && t.card.title && t.card.artist && fuzzy(t.guess.title, t.card.title) && fuzzy(t.guess.artist, t.card.artist) && owner.tokens < TL_MAX_TOKENS) { owner.tokens++; token = true; }
+  if (!game.coop && owner && t.card.title && t.card.artist && fuzzy(t.guess.title, t.card.title) && fuzzy(t.guess.artist, t.card.artist) && owner.tokens < TL_MAX_TOKENS) { owner.tokens++; token = true; }
   t.cardRef = null;
   if (winnerPid) { const w = unitById(winnerPid); t.cardRef = Object.assign({}, t.card); tlInsert(w, t.cardRef); }
   t.result = { winnerPid, winnerName: winnerPid ? unitById(winnerPid).name : null, activeCorrect: winnerPid === activeId(), token,
-               correctSlot: owner ? owner.timeline.filter(c => c !== t.cardRef && c.year < y).length : null };
+               correctSlot: owner ? owner.timeline.filter(c => c !== t.cardRef && c.year < y).length : null, coop: t.coopPts || null };
   game.phase = "reveal";
   if (teamMode()) {   // teams: flash green (right) / red (wrong), then back to the team that's up
     const up = teamColor(unitById(activeId()));
@@ -738,6 +752,7 @@ function tlReveal(truth, auto) {
   broadcast();
 }
 function tlCheckWin() {
+  if (game.coop) return coopCheckEnd();
   const done = units().filter(u => u.timeline && u.timeline.length >= game.target);
   if (done.length) {
     for (const u of done) if (!game.winners.some(w => w.pid === u.pid)) game.winners.push({ pid: u.pid, name: u.name, round: game.roundNo });
@@ -747,6 +762,43 @@ function tlCheckWin() {
     lights.celebrate(cols.length ? cols.map(hexRgb) : COLOR_KEYS.map(k => COLORS[k].rgb));
   }
 }
+/* ---------- Co-op Timeline: the whole room vs the scoreboard ---------- */
+const COOP = { place: 100, title: 25, artist: 25, year: 50, skip: 25, speedMax: 500, speedStep: 50, strikes: 3 };
+function coopScore(correct, guess, card) {
+  const c = game.coop; c.rounds++;
+  const g = guess || {};
+  const pts = {
+    place: correct ? COOP.place : 0,
+    title: card.title && fuzzy(g.title || "", card.title) ? COOP.title : 0,
+    artist: card.artist && fuzzy(g.artist || "", card.artist) ? COOP.artist : 0,
+    year: g.year && Number(g.year) === Number(card.year) ? COOP.year : 0,
+  };
+  if (correct) { c.streak++; c.bestStreak = Math.max(c.bestStreak, c.streak); } else { c.streak = 0; if (c.kind === "strikes") c.strikes++; }
+  pts.mult = c.streak >= 5 ? 2 : c.streak >= 3 ? 1.5 : 1;
+  pts.total = Math.round((pts.place + pts.title + pts.artist + pts.year) * pts.mult);
+  c.score += pts.total;
+  return pts;
+}
+function coopCheckEnd() {
+  const c = game.coop, team = units()[0];
+  const cards = team ? team.timeline.length : 0;
+  const over = c.kind === "race" ? cards >= game.target : c.strikes >= COOP.strikes;
+  if (!over || c.done) return;
+  c.done = true; c.cards = cards;
+  if (c.kind === "race") c.bonus = Math.max(0, COOP.speedMax - COOP.speedStep * Math.max(0, c.rounds - (game.target - 1)));
+  c.score += c.bonus;
+  const list = leaderboard[c.kind] = leaderboard[c.kind] || [];
+  const entry = { name: c.name, score: c.score, rounds: c.rounds, cards, target: c.kind === "race" ? game.target : null, players: Object.values(game.players).map(p => p.name), date: new Date().toISOString() };
+  list.push(entry); list.sort((a, b) => b.score - a.score); leaderboard[c.kind] = list.slice(0, 25);
+  c.rank = leaderboard[c.kind].indexOf(entry) + 1 || null;
+  writeJSON("leaderboard.json", leaderboard);
+  game.phase = "over"; clearTlTimer();
+  game.winners = c.kind === "race" ? [{ pid: team.pid, name: team.name, round: game.roundNo }] : [];
+  toTV({ t: "coopOver", rank: c.rank, score: c.score, kind: c.kind });
+  if (c.rank === 1 || c.kind === "race") lights.celebrate(c.rank === 1 ? COLOR_KEYS.map(k => COLORS[k].rgb) : [hexRgb(TEAM_COLORS[0])]);
+  else lights.timesUp([255, 0, 0]);
+}
+
 // Teams: lights show the color of the team that's up
 function teamLights() { if (teamMode()) { const c = teamColor(unitById(activeId())); if (c) lights.solid(hexRgb(c)); } }
 function tlNext() {
@@ -762,7 +814,7 @@ function tlPlayerMsg(p, m) {
   const u = unitOf(p); if (!u) return;
   const isActive = u.pid === activeId(), t = game.tl;
   if (m.t === "tlPlace" && isActive && game.phase === "placing") { const n = u.timeline.length; t.slot = Math.max(0, Math.min(n, Number(m.slot))); t.placedBy = p.name; broadcast(); }
-  else if (m.t === "tlGuess" && isActive && game.phase === "placing") { t.guess = { title: String(m.title || "").slice(0, 80), artist: String(m.artist || "").slice(0, 80) }; broadcastGuess(p); }
+  else if (m.t === "tlGuess" && isActive && game.phase === "placing") { t.guess = { title: String(m.title || "").slice(0, 80), artist: String(m.artist || "").slice(0, 80), year: String(m.year || "").replace(/\D/g, "").slice(0, 4) }; broadcastGuess(p); }
   else if (m.t === "tlLock" && isActive && game.phase === "placing" && t.slot != null) tlLock(false);
   else if (m.t === "tlChallenge" && !isActive && game.phase === "challenge" && u.tokens > 0) {
     const slot = Number(m.slot), owner = unitById(activeId());
@@ -775,14 +827,15 @@ function tlPlayerMsg(p, m) {
     t.passes = t.passes || []; if (!t.passes.includes(u.pid)) t.passes.push(u.pid);
     if (!challengeLeft().length) tlEndChallenge(); else broadcast();
   }
-  else if (m.t === "tlSkip" && isActive && game.phase === "placing" && u.tokens > 0) {
-    u.tokens--;
+  else if (m.t === "tlSkip" && isActive && game.phase === "placing" && (game.coop || u.tokens > 0)) {
+    if (game.coop) { game.coop.score = Math.max(0, game.coop.score - COOP.skip); game.coop.skips++; game.coop.streak = 0; }
+    else u.tokens--;
     if (musicOn()) { const song = pickSong(); if (song) { t.song = song; playSong(song); } }
     t.slot = null; t.guess = { title: "", artist: "" };
-    toTV({ t: "toast", msg: `${who(p)} skipped the song (1 token)` });
+    toTV({ t: "toast", msg: game.coop ? `${p.name} skipped the song (−${COOP.skip})` : `${who(p)} skipped the song (1 token)` });
     tlStartPlacing();
   }
-  else if (m.t === "tlBuy" && game.settings.allowBuy && isActive && ["ready", "placing"].includes(game.phase) && u.tokens >= 3) {
+  else if (m.t === "tlBuy" && !game.coop && game.settings.allowBuy && isActive && ["ready", "placing"].includes(game.phase) && u.tokens >= 3) {
     u.tokens -= 3; const c = cardOf(drawCard()); tlInsert(u, c);
     toTV({ t: "toast", msg: `${who(p)} traded 3 tokens for a card: ${c.title} (${c.year})` });
     tlCheckWin(); broadcast();
@@ -888,10 +941,13 @@ async function hostAction(ws, m) {
       case "reveal": reveal(m.truth || {}); break;
       case "override": override(m.pid, m.correct); break;
       case "next": nextRound(!!m.force); break;
-      case "newgame": newGame(m.mode, m.gameType, { teams: "teams" in m ? m.teams : (game.nextTeamMode ?? game.teamMode), teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); break;
+      case "newgame": newGame(m.mode, m.gameType, { coop: "coop" in m ? m.coop : (game.nextCoop !== undefined ? game.nextCoop : game.coop && game.coop.kind), teams: "teams" in m ? m.teams : (game.nextTeamMode ?? game.teamMode), teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); break;
       case "start": if (game.phase === "lobby") { game.phase = "ready"; if (game.type === "timeline") teamLights(); broadcast(); } break;
-      case "gameType": if (game.phase === "lobby" && ["bingo", "timeline"].includes(m.gameType) && m.gameType !== game.type) newGame(game.mode, m.gameType, { teams: game.nextTeamMode ?? game.teamMode, teamCount: game.nextTeamCount || game.teamCount }); break;
-      case "teamsNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextTeamMode = !!m.teams; if (m.teamCount) game.nextTeamCount = m.teamCount; newGame(game.mode, "timeline", { teams: !!m.teams, teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); } break;
+      case "gameType": if (game.phase === "lobby" && ["bingo", "timeline"].includes(m.gameType) && m.gameType !== game.type) newGame(game.mode, m.gameType, { coop: game.nextCoop || null, teams: game.nextTeamMode ?? game.teamMode, teamCount: game.nextTeamCount || game.teamCount }); break;
+      case "coopNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextCoop = ["race", "strikes"].includes(m.kind) ? m.kind : null; newGame(game.mode, "timeline", { coop: ["race", "strikes"].includes(m.kind) ? m.kind : null, coopName: m.name }); } break;
+      case "coopName": if (game.coop && !game.coop.done) { game.coop.name = game.coopName = String(m.name || "The Crew").slice(0, 30); if (game.teams && game.teams.team0) game.teams.team0.name = game.coop.name; broadcast(); } break;
+      case "clearLeaderboard": leaderboard = { race: [], strikes: [] }; writeJSON("leaderboard.json", leaderboard); broadcast(); break;
+      case "teamsNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextTeamMode = !!m.teams; if (m.teamCount) game.nextTeamCount = m.teamCount; game.nextCoop = null; newGame(game.mode, "timeline", { coop: null, teams: !!m.teams, teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); } break;
       case "target": game.target = Math.max(3, Math.min(20, Number(m.target) || 10)); broadcast(); break;
       case "tlPlay": tlPlay(); break;
       case "tlLockNow": tlLock(false); break;
@@ -925,6 +981,7 @@ async function hostAction(ws, m) {
       case "shuffleTeams": if (teamMode()) { balanceTeams(true); broadcast(); } break;
       case "teamSettings":   // takes effect at the next Timeline game
         if ("teamMode" in m) game.nextTeamMode = !!m.teamMode;
+        if ("coop" in m) game.nextCoop = m.coop || null;
         if (m.teamCount) game.nextTeamCount = Math.max(2, Math.min(4, Number(m.teamCount)));
         broadcast(); break;
       case "mode": if (["lobby", "ready"].includes(game.phase) && CATEGORIES[m.mode]) { game.mode = m.mode; broadcast(); } break;
