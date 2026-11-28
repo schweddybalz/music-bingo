@@ -401,7 +401,7 @@
     let pr = $("ptsRow"); if (!pr) { pr = document.createElement("div"); pr.id = "ptsRow"; pr.hidden = true; $("tlStrip").before(pr); }
     $("catName").textContent = co ? (s.phase === "over" ? (co.rank === 1 ? "🏆 New record!" : co.kind === "race" ? "🏁 Finished!" : "💥 Game over") : s.phase === "reveal" && t.result && t.result.coop ? (t.result.coop.place ? "✅ Right spot!" : "❌ Wrong spot") : co.name)
       : me ? (s.phase === "over" ? "🏆 " + s.winners.map(w => w.name).join(" & ") + " wins!" : me.name + "'s turn") : "Waiting for players";
-    $("catSub").textContent = co && s.phase === "over" ? `${co.score.toLocaleString()} points · ${co.rounds} rounds` + (co.rank ? ` · #${co.rank} all time` : "")
+    $("catSub").textContent = co && s.phase === "over" ? `${co.score.toLocaleString()} points · ${co.kind === "strikes" ? co.cards + " cards" : co.rounds + " rounds"} · 🔥 best streak ${co.bestStreak}` + (co.rank ? ` · #${co.rank} all time` : "")
       : s.phase === "placing" && me ? (co ? "Where does it go? Work it out together…" : me.name + " " + phaseText) : phaseText;
     $("catName").style.fontSize = "clamp(2rem, 4.5vw, 4.5rem)";
     if (["placing", "challenge"].includes(s.phase) && t.endsAt) {
@@ -543,7 +543,7 @@
     const list = ((lbAll || {})[kind] || []).slice(0, 10);
     const title = kind === "race" ? "🏁 Co-op race — best runs" : "💥 3 Strikes — best runs";
     if (!list.length) return `<h3>${title}</h3><p class="note">No runs yet. Be the first!</p>`;
-    return `<h3>${title}</h3><table>` + list.map((e, i) => `<tr class="${i + 1 === hiRank ? "me" : ""}"><td>${i + 1}</td><td>${MB.esc(e.name)}</td><td class="sc">${e.score.toLocaleString()}</td><td class="note">${kind === "race" ? "to " + e.target + " in " + e.rounds + " rds" : e.cards + " cards · " + e.rounds + " rds"}</td><td class="note">${new Date(e.date).toLocaleDateString()}</td></tr>`).join("") + "</table>";
+    return `<h3>${title}</h3><table>` + list.map((e, i) => `<tr class="${i + 1 === hiRank ? "me" : ""}"><td>${i + 1}</td><td>${MB.esc(e.name)}</td><td class="sc">${e.score.toLocaleString()}</td><td class="note">${kind === "race" ? "to " + e.target + " in " + e.rounds + " rds" : e.cards + " cards"}</td><td class="note">${e.bestStreak ? "🔥 " + e.bestStreak : ""}</td><td class="note">${new Date(e.date).toLocaleDateString()}</td></tr>`).join("") + "</table>";
   }
   function tlTruthForm(prev) {
     const wrap = document.createElement("div"); wrap.className = "truth"; wrap.style.flexWrap = "wrap";
@@ -559,7 +559,7 @@
     const winners = new Set(s.winners.map(w => w.pid));
     units(s).forEach(p => {
       const el = document.createElement("div");
-      const n9 = !winners.has(p.pid) && (p.timeline || []).length === s.target - 1;   // one card from winning
+      const n9 = !(s.coop && s.coop.kind === "strikes") && !winners.has(p.pid) && (p.timeline || []).length === s.target - 1;   // one card from winning (no target in 3 strikes)
       const tlHot = n9 && p.pid === s.tl.turnPid && ["placing", "challenge", "judge"].includes(s.phase);
       el.className = "pl" + (p.connected ? "" : " off") + (winners.has(p.pid) ? " winner" : p.pid === s.tl.turnPid ? " right" : "") + (tlHot ? " hot" : n9 ? " near" : "");
       const n = (p.timeline || []).length;
@@ -569,7 +569,7 @@
         el.innerHTML = `<div class="top"><span class="nm">🤝 ${MB.esc(p.name)}</span><span class="st">${c.kind === "race" ? "Race to " + s.target : "3 strikes"}</span></div>
           <div class="coopStats"><span class="big">${c.score.toLocaleString()}</span><span>points</span></div>
           <div class="ans"><span>🃏 ${n}${c.kind === "race" ? " / " + s.target : ""}</span><span>Round ${c.rounds + (["over", "reveal"].includes(s.phase) ? 0 : 1)}</span></div>
-          <div class="ans"><span>🔥 Streak ${c.streak}${mult > 1 ? " (×" + mult + ")" : ""}</span>${c.kind === "strikes" ? `<span>${"❌".repeat(c.strikes)}${"⬜".repeat(Math.max(0, 3 - c.strikes))}</span>` : ""}</div>
+          <div class="ans"><span>🔥 Streak ${c.streak}${mult > 1 ? " (×" + mult + ")" : ""}${c.bestStreak > c.streak ? ` <small class="note">best ${c.bestStreak}</small>` : ""}</span>${c.kind === "strikes" ? `<span>${"❌".repeat(c.strikes)}${"⬜".repeat(Math.max(0, 3 - c.strikes))}</span>` : ""}</div>
           ${c.skips ? `<div class="note">Skipped ${c.skips}</div>` : ""}
           ${p.members ? `<div class="note" style="font-size:0.85em">${p.members.map(m => MB.esc(m.name)).join(", ")}</div>` : ""}
           <div class="note" style="font-size:0.8rem">${(p.timeline || []).map(c => c.year).join(" · ")}</div>`;

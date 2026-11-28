@@ -298,7 +298,7 @@
       else if (s.phase === "reveal" && t.song && t.result && t.result.coop) {
         const p = t.result.coop;
         T(p.place ? "✅ Right spot!" : "❌ Wrong spot", `${t.song.title} — ${t.song.artist} (${t.song.year}) · +${p.total} points`);
-      } else if (s.phase === "over") T(co.rank === 1 ? "🏆 New record!" : co.kind === "race" ? "🏁 Finished!" : "💥 Game over", `${co.score.toLocaleString()} points in ${co.rounds} rounds` + (co.rank ? ` · #${co.rank} all time` : ""));
+      } else if (s.phase === "over") T(co.rank === 1 ? "🏆 New record!" : co.kind === "race" ? "🏁 Finished!" : "💥 Game over", `${co.score.toLocaleString()} points · ${co.kind === "strikes" ? co.cards + " cards" : co.rounds + " rounds"}` + (co.rank ? ` · #${co.rank} all time` : ""));
     }
     if (["placing", "challenge"].includes(s.phase) && t.endsAt) {
       $("tlTimer").hidden = false;
@@ -325,7 +325,15 @@
       const yr = Object.assign(document.createElement("input"), { className: "tlinput", placeholder: "Exact year", value: tlDraft.year || "", autocomplete: "off", inputMode: "numeric", maxLength: 4 });
       const guessMsg = () => ({ t: "tlGuess", title: ti.value, artist: ar.value, year: s.coop ? yr.value : "" });
       const sendGuess = () => { tlDraft = { title: ti.value, artist: ar.value, year: yr.value }; clearTimeout(tlDeb); tlDeb = setTimeout(() => conn.send(guessMsg()), 300); };
-      ti.oninput = ar.oninput = yr.oninput = sendGuess;
+      ti.oninput = ar.oninput = sendGuess;
+      yr.oninput = () => {   // typing a full year drops the card into the matching spot (you can still tap another)
+        sendGuess();
+        const y = Number(yr.value);
+        if (yr.value.length === 4 && y >= 1900 && y <= 2035) {
+          const slot = (myUnit(S).timeline || []).filter(c => c.year < y).length;
+          if (slot !== mySlot) { mySlot = slot; conn.send({ t: "tlPlace", slot }); rebuildSlots(S); const l = document.getElementById("tlLockBtn"); if (l) l.disabled = false; }
+        }
+      };
       const slots = document.createElement("div"); slots.id = "tlSlots"; slots.className = "tllist";
       const row = document.createElement("div"); row.className = "row2";
       const lock = Object.assign(document.createElement("button"), { className: "btn pink", textContent: "Final answer" });

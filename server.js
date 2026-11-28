@@ -788,7 +788,7 @@ function coopCheckEnd() {
   if (c.kind === "race") c.bonus = Math.max(0, COOP.speedMax - COOP.speedStep * Math.max(0, c.rounds - (game.target - 1)));
   c.score += c.bonus;
   const list = leaderboard[c.kind] = leaderboard[c.kind] || [];
-  const entry = { name: c.name, score: c.score, rounds: c.rounds, cards, target: c.kind === "race" ? game.target : null, players: Object.values(game.players).map(p => p.name), date: new Date().toISOString() };
+  const entry = { name: c.name, score: c.score, rounds: c.rounds, cards, bestStreak: c.bestStreak, target: c.kind === "race" ? game.target : null, players: Object.values(game.players).map(p => p.name), date: new Date().toISOString() };
   list.push(entry); list.sort((a, b) => b.score - a.score); leaderboard[c.kind] = list.slice(0, 25);
   c.rank = leaderboard[c.kind].indexOf(entry) + 1 || null;
   writeJSON("leaderboard.json", leaderboard);
