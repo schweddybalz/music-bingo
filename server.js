@@ -730,7 +730,10 @@ function tlReveal(truth, auto) {
   t.result = { winnerPid, winnerName: winnerPid ? unitById(winnerPid).name : null, activeCorrect: winnerPid === activeId(), token,
                correctSlot: owner ? owner.timeline.filter(c => c !== t.cardRef && c.year < y).length : null };
   game.phase = "reveal";
-  if (winnerPid) lights.land(COLORS.green.rgb); else lights.timesUp(COLORS.pink.rgb);
+  if (teamMode()) {   // teams: flash green (right) / red (wrong), then back to the team that's up
+    const up = teamColor(unitById(activeId()));
+    lights.flashThen(t.result.activeCorrect ? COLORS.green.rgb : [255, 0, 0], up ? hexRgb(up) : COLORS.purple.rgb);
+  } else if (winnerPid) lights.land(COLORS.green.rgb); else lights.timesUp(COLORS.pink.rgb);
   tlCheckWin();
   broadcast();
 }
@@ -744,13 +747,15 @@ function tlCheckWin() {
     lights.celebrate(cols.length ? cols.map(hexRgb) : COLOR_KEYS.map(k => COLORS[k].rgb));
   }
 }
+// Teams: lights show the color of the team that's up
+function teamLights() { if (teamMode()) { const c = teamColor(unitById(activeId())); if (c) lights.solid(hexRgb(c)); } }
 function tlNext() {
   if (game.phase !== "reveal") return;
   const n = Math.max(1, turnOrder().length);
   game.turn = (game.turn + 1) % n;
-  // skip players / teams who are away
-  for (let i = 0; i < n && activeId() && !isOn(unitById(activeId())); i++) game.turn = (game.turn + 1) % n;
+  // (no auto-skipping people whose phones are away — the host can play for them; remove someone who left in Settings → Players)
   game.tl = null; game.phase = "ready";
+  teamLights();
   broadcast();
 }
 function tlPlayerMsg(p, m) {
@@ -849,6 +854,8 @@ const lights = (() => {
   return {
     loadRooms, pickedIn,
     land: rgb => effect(rgb, game.settings.lights.blink ? rgb : null, 3, 400, 300),
+    solid: rgb => effect(rgb, null, 0, 0, 0),                       // just set the color
+    flashThen: (flashRgb, endRgb) => effect(endRgb, flashRgb, 4, 350, 250),   // flash one color, settle on another
     timesUp: rgb => game.settings.lights.timesup && effect(rgb, [255, 0, 0], 4, 350, 250),
     // Winner: flash their team color (or every game color for a solo winner), then stay on it
     async celebrate(rgbs) {
@@ -882,7 +889,7 @@ async function hostAction(ws, m) {
       case "override": override(m.pid, m.correct); break;
       case "next": nextRound(!!m.force); break;
       case "newgame": newGame(m.mode, m.gameType, { teams: "teams" in m ? m.teams : (game.nextTeamMode ?? game.teamMode), teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); break;
-      case "start": if (game.phase === "lobby") { game.phase = "ready"; broadcast(); } break;
+      case "start": if (game.phase === "lobby") { game.phase = "ready"; if (game.type === "timeline") teamLights(); broadcast(); } break;
       case "gameType": if (game.phase === "lobby" && ["bingo", "timeline"].includes(m.gameType) && m.gameType !== game.type) newGame(game.mode, m.gameType, { teams: game.nextTeamMode ?? game.teamMode, teamCount: game.nextTeamCount || game.teamCount }); break;
       case "teamsNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextTeamMode = !!m.teams; if (m.teamCount) game.nextTeamCount = m.teamCount; newGame(game.mode, "timeline", { teams: !!m.teams, teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); } break;
       case "target": game.target = Math.max(3, Math.min(20, Number(m.target) || 10)); broadcast(); break;
@@ -912,7 +919,7 @@ async function hostAction(ws, m) {
         break;
       }
       case "tokenAdjust": { const u = unitById(m.pid); if (u && typeof u.tokens === "number") { u.tokens = Math.max(0, Math.min(TL_MAX_TOKENS, u.tokens + (m.delta > 0 ? 1 : -1))); broadcast(); } break; }
-      case "tlTurn": if (game.phase === "ready" && turnOrder().includes(m.pid)) { game.turn = turnOrder().indexOf(m.pid); broadcast(); } break;
+      case "tlTurn": if (game.phase === "ready" && turnOrder().includes(m.pid)) { game.turn = turnOrder().indexOf(m.pid); teamLights(); broadcast(); } break;
       case "makeHost": { const p = game.players[m.pid]; if (p) { p.host = !!m.on; broadcast(); } break; }
       case "setTeam": { const p = game.players[m.pid]; if (p && game.teams && game.teams[m.team]) { p.team = m.team; broadcast(); } break; }
       case "shuffleTeams": if (teamMode()) { balanceTeams(true); broadcast(); } break;
