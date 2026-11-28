@@ -309,7 +309,7 @@
       upd(); tlTick = setInterval(upd, 250);
     }
     $("tlTokens").textContent = s.coop
-      ? `⭐ ${s.coop.score.toLocaleString()}   ·   ${s.coop.streak ? "🔥".repeat(Math.min(s.coop.streak, 10)) + (s.coop.streak > 10 ? "+" + (s.coop.streak - 10) : "") : "🔥0"}   ·   🃏 ${me.timeline.length}${s.coop.kind === "race" ? " / " + s.target : ""}` + (s.coop.kind === "strikes" ? "   ·   " + "❌".repeat(s.coop.strikes) + "⬜".repeat(Math.max(0, 3 - s.coop.strikes)) : "")
+      ? `⭐ ${s.coop.score.toLocaleString()}   ·   ${s.coop.streak ? "❤️‍🔥".repeat(Math.floor(s.coop.streak / 10)) + "🔥".repeat(s.coop.streak % 10) : "🔥0"}   ·   🃏 ${me.timeline.length}${s.coop.kind === "race" ? " / " + s.target : ""}` + (s.coop.kind === "strikes" ? "   ·   " + "❌".repeat(s.coop.strikes) + "⬜".repeat(Math.max(0, 3 - s.coop.strikes)) : "")
       : (me.tokens ? "🪙".repeat(me.tokens) : "No tokens") + `   ·   🃏 ${me.timeline.length} / ${s.target}`;
 
     const act = $("tlAction");
@@ -346,7 +346,7 @@
       const skip = Object.assign(document.createElement("button"), { className: "btn", textContent: s.coop ? "Skip song (−25)" : "Skip song (1 🪙)" });
       skip.disabled = !s.coop && me.tokens < 1; skip.onclick = () => conn.send({ t: "tlSkip" });
       row.append(lock, skip);
-      act.append(h, ti, ar); if (s.coop) act.append(yr); act.append(slots, row);
+      act.append(h, ti, ar); if (s.coop) act.append(yr); row.style.margin = "10px 0 14px"; act.append(row, slots);
       rebuildSlots(s);
     } else if (!mine && s.phase === "challenge" && active) {
       const passed = (t.passes || []).includes(me.pid);

@@ -167,6 +167,7 @@
   .pl .st { font-size: 0.9rem; color: var(--muted); font-weight: 700; white-space: nowrap; }
   .pl .ans { font-size: 1.25rem; font-weight: 800; min-height: 1.5em; display: flex; justify-content: space-between; align-items: center; gap: 6px; }
   .pl .ans span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl .streakRow { font-size: 1.25em; font-weight: 800; line-height: 1.35; word-break: break-all; }
   .judge { border: 0; border-radius: 10px; padding: 6px 12px; font-weight: 900; font-size: 1.1rem; }
   .judge.y { background: var(--ok); color: #fff; }
   .judge.n { background: var(--bad); color: #fff; }
@@ -586,7 +587,8 @@
       box.append(row);
     });
   }
-  const fires = n => n > 0 ? "🔥".repeat(Math.min(n, 10)) + (n > 10 ? " +" + (n - 10) : "") : "no streak";
+  // streak: ❤️‍🔥 for every 10, then 🔥 for the rest (13 = ❤️‍🔥🔥🔥🔥)
+  const fires = n => n > 0 ? "❤️‍🔥".repeat(Math.floor(n / 10)) + "🔥".repeat(n % 10) : "no streak";
   // Live leaderboard under the co-op scoreboard: where this run would land right now
   function liveBoard(s) {
     const c = s.coop, all = ((s.leaderboard || {})[c.kind] || []);
@@ -628,7 +630,8 @@
         el.innerHTML = `<div class="top"><span class="nm">🤝 ${MB.esc(p.name)}</span><span class="st">${c.kind === "race" ? "Race to " + s.target : "3 strikes"}</span></div>
           <div class="coopStats"><span class="big">${c.score.toLocaleString()}</span><span>points</span></div>
           <div class="ans"><span>🃏 ${n}${c.kind === "race" ? " / " + s.target : ""}</span><span>Round ${c.rounds + (["over", "reveal"].includes(s.phase) ? 0 : 1)}</span></div>
-          <div class="ans"><span>${fires(c.streak)}${mult > 1 ? " ×" + mult : ""}${c.bestStreak > c.streak ? ` <small class="note">best ${c.bestStreak}</small>` : ""}</span>${c.kind === "strikes" ? `<span>${"❌".repeat(c.strikes)}${"⬜".repeat(Math.max(0, 3 - c.strikes))}</span>` : ""}</div>
+          <div class="streakRow">${fires(c.streak)}${mult > 1 ? ` <b>×${mult}</b>` : ""}${c.bestStreak > c.streak ? ` <small class="note">best ${c.bestStreak}</small>` : ""}</div>
+          ${c.kind === "strikes" ? `<div class="streakRow">${"❌".repeat(c.strikes)}${"⬜".repeat(Math.max(0, 3 - c.strikes))}</div>` : ""}
           ${c.skips ? `<div class="note">Skipped ${c.skips}</div>` : ""}
           ${p.members ? `<div class="note" style="font-size:0.85em">${p.members.map(m => MB.esc(m.name)).join(", ")}</div>` : ""}
           <div class="note" style="font-size:0.8rem">${(p.timeline || []).map(c => c.year).join(" · ")}</div>`;
