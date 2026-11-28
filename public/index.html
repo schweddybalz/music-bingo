@@ -156,6 +156,8 @@
   function render(s) {
     const prev = S; S = s;
     if (!s.me) { if (pid) { pid = null; try { localStorage.removeItem("mbPid"); } catch (e) {} } showJoin(); return; }
+    // the "typing" flag can get stuck if the box disappears while focused (screen changed) — clear it
+    { const a = document.activeElement; if (!(a && a.matches("input, textarea") && document.body.contains(a))) document.body.classList.remove("typing"); }
     renderHost(s);
     $("join").hidden = true;
     if (s.type === "timeline") { $("game").hidden = true; $("tl").hidden = false; $("meName").textContent = s.me.name; $("meName").style.color = ""; renderTL(s, prev); return; }
@@ -307,7 +309,7 @@
       upd(); tlTick = setInterval(upd, 250);
     }
     $("tlTokens").textContent = s.coop
-      ? `⭐ ${s.coop.score.toLocaleString()}   ·   🔥 ${s.coop.streak}   ·   🃏 ${me.timeline.length}${s.coop.kind === "race" ? " / " + s.target : ""}` + (s.coop.kind === "strikes" ? "   ·   " + "❌".repeat(s.coop.strikes) + "⬜".repeat(Math.max(0, 3 - s.coop.strikes)) : "")
+      ? `⭐ ${s.coop.score.toLocaleString()}   ·   ${s.coop.streak ? "🔥".repeat(Math.min(s.coop.streak, 10)) + (s.coop.streak > 10 ? "+" + (s.coop.streak - 10) : "") : "🔥0"}   ·   🃏 ${me.timeline.length}${s.coop.kind === "race" ? " / " + s.target : ""}` + (s.coop.kind === "strikes" ? "   ·   " + "❌".repeat(s.coop.strikes) + "⬜".repeat(Math.max(0, 3 - s.coop.strikes)) : "")
       : (me.tokens ? "🪙".repeat(me.tokens) : "No tokens") + `   ·   🃏 ${me.timeline.length} / ${s.target}`;
 
     const act = $("tlAction");
@@ -429,6 +431,7 @@
     const B = (label, fn, cls, dis) => { const b = Object.assign(document.createElement("button"), { className: "btn " + (cls || ""), textContent: label }); b.disabled = !!dis; b.onclick = () => { MB.unlockAudio(); fn(b); }; return b; };
     const send = (t, extra) => conn.send(Object.assign({ t }, extra || {}));
     const tl = s.type === "timeline", t = s.tl || {}, r = s.round;
+    const lite = !s.me.host;   // co-op player without host: just keep the game moving
     // keep the answer form if the host is typing in it
     const key = s.type + ":" + s.phase + ":" + s.roundNo;
     const typing = main.contains(document.activeElement) && document.activeElement.tagName === "INPUT";
@@ -437,7 +440,7 @@
       const units = s.teamMode && s.teams ? s.teams : s.players;
       const turnName = tl ? ((units.find(u => u.pid === t.turnPid) || {}).name || "") : "";
       if (s.phase === "lobby") { st.textContent = `${s.players.length} joined`; main.append(B("Start game", () => send("start"), "pink")); }
-      else if (s.phase === "over") { st.textContent = "Game over"; main.append(B("New game", () => send("newgame", { gameType: s.type, mode: s.mode }), "pink")); }
+      else if (s.phase === "over") { st.textContent = "Game over"; if (!lite) main.append(B("New game", () => send("newgame", { gameType: s.type, mode: s.mode }), "pink")); }
       else if (!tl) {
         if (s.phase === "ready") main.append(B("Spin", () => send("spin"), "pink"));
         else if (s.phase === "spinning") st.textContent = "Spinning…";
@@ -455,11 +458,11 @@
         if (s.phase === "ready") main.append(B(info.musicOn ? "▶ Play song" : "Song is playing — go!", () => send("tlPlay"), "pink"));
         else if (s.phase === "placing") main.append(B("Final answer", () => send("tlLockNow"), "primary"));
         else if (s.phase === "challenge") main.append(B("Reveal now", () => send("tlEndChallenge"), "primary"));
-        else if (s.phase === "judge") answerForm(main, "timeline", truth => send("tlReveal", { truth }));
+        else if (s.phase === "judge") { if (lite) st.textContent = "Waiting for the host to enter the answer…"; else answerForm(main, "timeline", truth => send("tlReveal", { truth })); }
         else if (s.phase === "reveal") {
           const res = t.result || {};
           if (!s.coop) main.append(B(res.token ? "Take token back" : "🪙 Gimme dat 🍔", () => send("tlToken", { grant: !res.token })));
-          else if (res.coop) ["title", "artist", "year"].forEach(f => {   // close enough? give the points
+          else if (res.coop && !lite) ["title", "artist", "year"].forEach(f => {   // close enough? give the points
             const on = !!res.coop[f];
             main.append(B((on ? "✓ " : "+ ") + f[0].toUpperCase() + f.slice(1), () => send("coopCredit", { field: f }), on ? "primary" : ""));
           });
@@ -489,7 +492,7 @@
     document.querySelector("#hostBar .hb-tag").textContent = s.coop && !(s.me && s.me.host) ? "🎮 Controls" : "⭐ Host";
     if (s.teamMode && s.teams && !s.coop) mus.append(B(hbTeamsOpen ? "👥 Done" : "👥 Teams", () => { hbTeamsOpen = !hbTeamsOpen; render(S); }));
     const hasSong = tl ? t.hasSong : r && r.hasSong;
-    if (info.musicOn && hasSong && !["lobby", "over"].includes(s.phase)) {
+    if (!lite && info.musicOn && hasSong && !["lobby", "over"].includes(s.phase)) {
       mus.append(B("⏸", () => send("musicPause")), B("▶", () => send("musicResume")), B("⟲", () => send("musicReplay")));
       const vr = document.createElement("div"); vr.className = "hb-row"; vr.style.cssText = "width:100%;align-items:center";
       const lv = document.createElement("span"); lv.style.cssText = "min-width:80px;text-align:center;font-weight:800"; lv.textContent = info.volume == null ? "🔊" : "🔊 " + info.volume + "%";

@@ -936,6 +936,8 @@ const lights = (() => {
 // Everything the TV can do. A player marked as host can do the in-game subset (HOST_PHONE).
 const HOST_PHONE = new Set(["spin", "lock", "reveal", "override", "next", "start", "tlPlay", "tlLockNow", "tlEndChallenge", "tlReveal", "tlNext", "tlToken",
   "coopCredit", "teamEdit", "volume", "volumeRead", "musicPause", "musicResume", "musicReplay", "musicSkip", "ripIt", "newgame", "setTeam", "shuffleTeams"]);
+// Co-op players (not host) only get the basics; fixes, volume, pause and rip stay with the TV / host
+const COOP_PHONE = new Set(["start", "tlPlay", "tlLockNow", "tlNext"]);
 async function hostAction(ws, m) {
     switch (m.t) {
       case "spin": if (game.type === "bingo") spin(); break;
@@ -962,11 +964,6 @@ async function hostAction(ws, m) {
       case "gameType": if (game.phase === "lobby" && ["bingo", "timeline"].includes(m.gameType) && m.gameType !== game.type) newGame(game.mode, m.gameType, { coop: game.nextCoop || null, teams: game.nextTeamMode ?? game.teamMode, teamCount: game.nextTeamCount || game.teamCount }); break;
       case "coopNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextCoop = ["race", "strikes"].includes(m.kind) ? m.kind : null; newGame(game.mode, "timeline", { coop: ["race", "strikes"].includes(m.kind) ? m.kind : null, coopName: m.name }); } break;
       case "coopName": if (game.coop && !game.coop.done) { game.coop.name = game.coopName = String(m.name || "The Crew").slice(0, 30); if (game.teams && game.teams.team0) game.teams.team0.name = game.coop.name; broadcast(); } break;
-      case "lbEdit": {   // rename or delete one leaderboard run (matched by kind + date)
-        const list = leaderboard[m.kind] || [], i = list.findIndex(e => e.date === m.date);
-        if (i < 0) break;
-        if (m.remove) list.splice(i, 1); else if (typeof m.name === "string" && m.name.trim()) list[i].name = m.name.trim().slice(0, 30);
-        writeJSON("leaderboard.json", leaderboard); broadcast(); break; }
       case "clearLeaderboard": leaderboard = { race: [], strikes: [] }; writeJSON("leaderboard.json", leaderboard); broadcast(); break;
       case "teamsNow": if (game.phase === "lobby" && game.type === "timeline") { game.nextTeamMode = !!m.teams; if (m.teamCount) game.nextTeamCount = m.teamCount; game.nextCoop = null; newGame(game.mode, "timeline", { coop: null, teams: !!m.teams, teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); } break;
       case "target": game.target = Math.max(3, Math.min(20, Number(m.target) || 10)); broadcast(); break;
@@ -1124,7 +1121,7 @@ wss.on("connection", ws => {
 
     if (ws.role === "player") {
       const p = game.players[ws.pid]; if (!p) return;
-      if ((p.host || game.coop) && HOST_PHONE.has(m.t)) return hostAction(ws, m);   // co-op: everyone can run the game
+      if ((p.host && HOST_PHONE.has(m.t)) || (game.coop && COOP_PHONE.has(m.t))) return hostAction(ws, m);   // co-op: everyone can move the game along
       if (String(m.t).startsWith("tl")) { if (game.type === "timeline") tlPlayerMsg(p, m); return; }
       if (m.t === "answer" && game.phase === "answering") {
         p.answer = m.value == null ? null : String(m.value).slice(0, 80);
