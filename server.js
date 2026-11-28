@@ -375,7 +375,7 @@ function phoneView(pid) {
   const v = baseView(reveal);
   const me = game.players[pid];
   v.me = me ? Object.assign(playerPublic(me, true), { answer: me.answer }) : null;
-  if (me && me.host) v.hostInfo = { musicOn: musicOn(), volume: vol.level, joinUrl: PUBLIC_URL || null,
+  if (me && (me.host || game.coop)) v.hostInfo = { musicOn: musicOn(), volume: vol.level, joinUrl: PUBLIC_URL || null,
     answers: game.round && ["locked", "reveal"].includes(game.phase) ? Object.values(game.players).map(p => ({ pid: p.pid, name: p.name, answer: p.answer, correct: !!p.correct })) : null,
     truth: game.round && ["reveal", "over"].includes(game.phase) ? game.round.truth : null };
   v.players = Object.values(game.players).map(p => playerPublic(p, reveal));
@@ -656,7 +656,7 @@ function tlView() {
     passes: t ? (t.passes || []) : [], waitingOn: t && game.phase === "challenge" ? challengeLeft().map(u => u.name) : [],
     challenges: t ? t.challenges.map(c => ({ pid: c.pid, name: unitById(c.pid) ? unitById(c.pid).name : "?", slot: c.slot })) : [],
     song: reveal && t && t.card ? t.card : null,
-    guess: reveal && t ? t.guess : null,
+    guess: t && (reveal || game.phase === "placing") ? t.guess : null,
     result: reveal && t ? t.result : null,
   };
 }
@@ -843,6 +843,7 @@ function tlPlayerMsg(p, m) {
 }
 // teammates see each other's title/artist guesses as they type
 function broadcastGuess(from) {
+  toTV({ t: "liveGuess", guess: game.tl.guess, by: from.name });   // the TV shows what's being typed
   if (!teamMode()) return;
   for (const ws of wss.clients) if (ws.role === "player" && ws.pid !== from.pid && game.players[ws.pid] && game.players[ws.pid].team === from.team)
     send(ws, { t: "teamGuess", guess: game.tl.guess, by: from.name });
@@ -1098,7 +1099,7 @@ wss.on("connection", ws => {
 
     if (ws.role === "player") {
       const p = game.players[ws.pid]; if (!p) return;
-      if (p.host && HOST_PHONE.has(m.t)) return hostAction(ws, m);
+      if ((p.host || game.coop) && HOST_PHONE.has(m.t)) return hostAction(ws, m);   // co-op: everyone can run the game
       if (String(m.t).startsWith("tl")) { if (game.type === "timeline") tlPlayerMsg(p, m); return; }
       if (m.t === "answer" && game.phase === "answering") {
         p.answer = m.value == null ? null : String(m.value).slice(0, 80);

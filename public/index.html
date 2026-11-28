@@ -402,7 +402,7 @@
   /* ---------- Host controls (this phone was made host on the TV) ---------- */
   let hbKey = "", hbTeamsOpen = false;
   function renderHost(s) {
-    const on = !!(s.me && s.me.host);
+    const on = !!(s.me && (s.me.host || s.coop));   // co-op: every phone gets the controls
     $("hostBar").hidden = !on; document.body.classList.toggle("hosting", on);
     if (!on) return;
     const main = $("hbMain"), mus = $("hbMusic"), st = $("hbStatus"), info = s.hostInfo || {};
@@ -445,7 +445,7 @@
     }
     // team assignments (teams only)
     const tb = $("hbTeams");
-    if (!s.teamMode || !s.teams) { hbTeamsOpen = false; tb.hidden = true; }
+    if (!s.teamMode || !s.teams || s.coop) { hbTeamsOpen = false; tb.hidden = true; }
     else if (!(tb.contains(document.activeElement))) {
       tb.hidden = !hbTeamsOpen; tb.innerHTML = "";
       if (hbTeamsOpen) {
@@ -462,7 +462,8 @@
     }
     // music controls
     mus.innerHTML = ""; $("hbVol").innerHTML = "";
-    if (s.teamMode && s.teams) mus.append(B(hbTeamsOpen ? "👥 Done" : "👥 Teams", () => { hbTeamsOpen = !hbTeamsOpen; render(S); }));
+    document.querySelector("#hostBar .hb-tag").textContent = s.coop && !(s.me && s.me.host) ? "🎮 Controls" : "⭐ Host";
+    if (s.teamMode && s.teams && !s.coop) mus.append(B(hbTeamsOpen ? "👥 Done" : "👥 Teams", () => { hbTeamsOpen = !hbTeamsOpen; render(S); }));
     const hasSong = tl ? t.hasSong : r && r.hasSong;
     if (info.musicOn && hasSong && !["lobby", "over"].includes(s.phase)) {
       mus.append(B("⏸", () => send("musicPause")), B("▶", () => send("musicResume")), B("⟲", () => send("musicReplay")));

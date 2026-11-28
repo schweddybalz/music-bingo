@@ -100,6 +100,12 @@
   .vol { display: inline-flex; align-items: center; gap: 6px; }
   .vol .vlv { min-width: 74px; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
   #winFlash { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; transition: opacity 0.2s, background 0.2s; mix-blend-mode: screen; }
+  #liveGuess { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
+  #liveGuess[hidden] { display: none; }
+  #liveGuess .lg { background: rgba(0,0,0,0.35); border-radius: 14px; padding: 10px 18px; min-width: 160px; text-align: center; }
+  #liveGuess .lgl { display: block; font-size: 0.8rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.6; }
+  #liveGuess .lgv { display: block; font-size: clamp(1.3rem, 2.4vw, 2.2rem); font-weight: 900; }
+  #liveGuess .lgv.empty { opacity: 0.35; }
   #coopBoard, #coopBoardL { width: min(640px, 92%); margin: 18px auto 0; text-align: left; }
   #coopBoardL h3 { text-align: center; } #coopBoardL table { width: 100%; border-collapse: collapse; } #coopBoardL td { padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,0.08); } #coopBoardL td.sc { font-weight: 900; text-align: right; }
   #coopBoard h3 { margin: 0 0 8px; text-align: center; }
@@ -195,6 +201,7 @@
       <div id="bar" hidden><div id="fill"></div></div>
       <div id="song"><div id="songTitle"></div><div id="songMeta"></div></div>
       <div id="tlStrip" hidden></div>
+      <div id="liveGuess" hidden></div>
     </div>
     <div id="controls"></div>
   </section>
@@ -333,6 +340,7 @@
     else if (m.t === "bingo") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(S.type === "timeline" ? "WINNER!" : "BINGO!", (S.winners || []).map(w => w.name).join(" & ") || m.name), 150); MB.fanfare(); winFlash(m.colors); }
     else if (m.t === "coopOver") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(m.rank === 1 ? "NEW RECORD!" : m.kind === "race" ? "FINISHED!" : "GAME OVER", m.score.toLocaleString() + " points"), 150);
       if (m.rank === 1 || m.kind === "race") { MB.fanfare(); winFlash(m.rank === 1 ? null : ["#FF3B8D"]); } else winFlash(["#ff0000"]); }
+    else if (m.t === "liveGuess") { if (S && S.phase === "placing") showGuess(m.guess); }
     else if (m.t === "steal") toast(`${m.by} wiped a square from ${m.from}!`);
     else if (m.t === "allin") toast("Everyone has answered");
     else if (m.t === "toast") toast(m.msg);
@@ -448,6 +456,7 @@
       });
       addSlot(cards.length);
     }
+    showGuess(s.phase === "placing" ? t.guess : null);
     let lb = $("coopBoard"); if (!lb) { lb = document.createElement("div"); lb.id = "coopBoard"; $("tlStrip").after(lb); }
     lb.hidden = !(co && s.phase === "over"); if (!lb.hidden) lb.innerHTML = boardHTML(s.leaderboard, co.kind, co.rank);
     renderTLControls(s);
@@ -508,6 +517,13 @@
       box.append(btn("Change answer", "minor", () => { box.innerHTML = ""; box.append(tlTruthForm(t.song), btn("Cancel", "minor", cancelEdit)); editingTruth = s.roundNo; }),
                  btn(s.coop ? "Next song" : "Next turn", "pink", () => conn.send({ t: "tlNext" })));
     } else if (s.phase === "over") box.append(btn("New game: Timeline", "pink", () => conn.send({ t: "newgame", gameType: "timeline" })), btn("New game: Bingo", "primary", () => conn.send({ t: "newgame", gameType: "bingo" })));
+  }
+  // What the active player/team is typing, big enough for the room
+  function showGuess(g) {
+    const el = $("liveGuess"), has = g && (g.title || g.artist || g.year);
+    el.hidden = !has; if (!has) return;
+    const part = (label, v) => `<div class="lg"><span class="lgl">${label}</span><span class="lgv${v ? "" : " empty"}">${v ? MB.esc(v) : "…"}</span></div>`;
+    el.innerHTML = part("Song", g.title) + part("Artist", g.artist) + (S && S.coop ? part("Year", g.year) : "");
   }
   // Co-op leaderboard (top 10)
   function boardHTML(lbAll, kind, hiRank) {
