@@ -83,7 +83,7 @@
 </style>
 </head>
 <body>
-<header><span class="logo">ADOLPH BRINGO</span><span id="meName"></span><span id="conn"></span></header>
+<header><span class="logo">MUSIC BINGO</span><span id="meName"></span><span id="conn"></span></header>
 
 <section id="join" hidden>
   <h1>Join the game</h1>
@@ -180,7 +180,7 @@
     else if (cat) setB(cat.name, s.phase === "answering" ? MB.promptText(cat) : "");
     if (s.phase === "over") {
       const iWon = s.winners.some(w => w.pid === me.pid), others = s.winners.filter(w => w.pid !== me.pid).map(w => w.name);
-      setB(iWon ? "BRINGO! 🏆" : "BRINGO!", iWon ? (others.length ? "You and " + others.join(" & ") + " got a line!" : "You got a line!") : others.join(" & ") + " got a line");
+      setB(iWon ? "BINGO! 🏆" : "BINGO!", iWon ? (others.length ? "You and " + others.join(" & ") + " got a line!" : "You got a line!") : others.join(" & ") + " got a line");
     }
 
     if (s.phase === "answering" && r.endsAt) {
