@@ -1064,7 +1064,8 @@ async function hostAction(ws, m) {
         if (!song) { send(ws, { t: "toast", msg: "No song to rip up" }); break; }
         const key = songKey(song);
         if (!ripped.some(r => r.key === key)) { ripped.push({ key, title: song.title, artist: song.artist, year: song.year }); writeJSON("ripped.json", ripped); }
-        toTV({ t: "toast", msg: `🗑 Ripped up: ${song.title} — it won't come back` });
+        toTV({ t: "ripped", title: song.title, artist: song.artist, year: song.year });   // the big tear-it-up moment
+        if (musicOn()) (viaHA() ? haPlayer("media_pause") : spotify.pause(device())).catch(() => {});   // stop the offending song
         broadcast(); break;
       }
       case "unrip": ripped = ripped.filter(r => r.key !== m.key); writeJSON("ripped.json", ripped); broadcast(); break;

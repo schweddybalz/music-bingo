@@ -99,6 +99,22 @@
   .hostbtn.on { background: #FFD60A; color: #111; }
   .vol { display: inline-flex; align-items: center; gap: 6px; }
   .vol .vlv { min-width: 74px; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #ripOv { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0,0,0,0.6); pointer-events: none; transition: opacity 0.5s; }
+  #ripOv.bye { opacity: 0; }
+  #ripOv .rc { position: relative; width: min(560px, 70vw); aspect-ratio: 1.5; }
+  #ripOv .half { position: absolute; inset: 0; transition: transform 0.9s cubic-bezier(.2,.8,.3,1), opacity 1.2s; }
+  #ripOv .rc-in { position: absolute; inset: 0; border-radius: 22px; background: linear-gradient(135deg, #FF3B8D, #8B3DFF); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; padding: 24px; box-shadow: 0 20px 60px rgba(0,0,0,0.6); }
+  #ripOv .rc-t { font-size: clamp(1.8rem, 4vw, 3.2rem); font-weight: 900; line-height: 1.05; }
+  #ripOv .rc-a { font-size: clamp(1.1rem, 2.2vw, 1.8rem); font-weight: 800; opacity: 0.9; margin-top: 8px; }
+  #ripOv .rc-y { font-size: 1.2rem; font-weight: 800; opacity: 0.7; margin-top: 4px; }
+  #ripOv.shake .rc { animation: ripShake 0.28s linear; }
+  @keyframes ripShake { 25% { transform: translateX(-8px) rotate(-1deg); } 50% { transform: translateX(8px) rotate(1deg); } 75% { transform: translateX(-5px); } }
+  #ripOv.torn .half.l { transform: translate(-42%, 18%) rotate(-24deg); }
+  #ripOv.torn .half.r { transform: translate(42%, 26%) rotate(19deg); }
+  #ripOv.yell .half { opacity: 0.25; }
+  #ripOv .ripTxt { position: absolute; font-size: clamp(4rem, 12vw, 10rem); font-weight: 900; color: #FFD60A; text-shadow: 0 0 30px #FF3B8D, 6px 6px 0 #000; letter-spacing: -0.02em; transform: scale(3) rotate(-8deg); opacity: 0; }
+  #ripOv.yell .ripTxt { animation: ripSlam 0.35s cubic-bezier(.2,1.6,.4,1) forwards, ripShake 0.3s 0.35s; }
+  @keyframes ripSlam { to { transform: scale(1) rotate(-8deg); opacity: 1; } }
   #winFlash { position: fixed; inset: 0; pointer-events: none; z-index: 40; opacity: 0; transition: opacity 0.2s, background 0.2s; mix-blend-mode: screen; }
   #ptsRow { margin-top: 16px; text-align: center; }
   #ptsRow[hidden] { display: none; }
@@ -364,6 +380,7 @@
     else if (m.t === "bingo") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(S.type === "timeline" ? "WINNER!" : "BINGO!", (S.winners || []).map(w => w.name).join(" & ") || m.name), 150); MB.fanfare(); winFlash(m.colors); }
     else if (m.t === "coopOver") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(m.rank === 1 ? "NEW RECORD!" : m.kind === "race" ? "FINISHED!" : "GAME OVER", m.score.toLocaleString() + " points"), 150);
       if (m.rank === 1 || m.kind === "race") { MB.fanfare(); winFlash(m.rank === 1 ? null : ["#FF3B8D"]); } else winFlash(["#ff0000"]); }
+    else if (m.t === "ripped") ripShow(m);
     else if (m.t === "liveGuess") { if (S && S.phase === "placing") showGuess(m.guess); }
     else if (m.t === "steal") toast(`${m.by} wiped a square from ${m.from}!`);
     else if (m.t === "allin") toast("Everyone has answered");
@@ -557,6 +574,24 @@
     el.hidden = !has; if (!has) return;
     const part = (label, v) => `<div class="lg"><span class="lgl">${label}</span><span class="lgv${v ? "" : " empty"}">${v ? MB.esc(v) : "…"}</span></div>`;
     el.innerHTML = part("Song", g.title) + part("Artist", g.artist) + (S && S.coop ? part("Year", g.year) : "");
+  }
+  // 🗑 RIP IT UP: the song card tears in half, with sound
+  const ripAudio = new Audio("/sounds/rip-it-up.mp3"); ripAudio.preload = "auto";
+  function ripShow(m) {
+    try { ripAudio.currentTime = 0; ripAudio.play().catch(() => {}); } catch (e) {}
+    let ov = $("ripOv"); if (ov) ov.remove();
+    ov = document.createElement("div"); ov.id = "ripOv";
+    // a jagged tear line down the middle
+    const pts = []; for (let y = 0; y <= 100; y += 6) pts.push(`${(45 + Math.random() * 10).toFixed(1)}% ${y}%`);
+    const left = `polygon(0 0, ${pts.join(", ")}, 0 100%)`, right = `polygon(100% 0, ${pts.join(", ")}, 100% 100%)`;
+    const card = `<div class="rc-in"><div class="rc-t">${MB.esc(m.title)}</div><div class="rc-a">${MB.esc(m.artist)}</div><div class="rc-y">${m.year || ""}</div></div>`;
+    ov.innerHTML = `<div class="rc"><div class="half l" style="clip-path:${left}">${card}</div><div class="half r" style="clip-path:${right}">${card}</div></div><div class="ripTxt">RIP IT UP!</div>`;
+    document.body.append(ov);
+    setTimeout(() => ov.classList.add("shake"), 50);
+    setTimeout(() => ov.classList.add("torn"), 330);
+    setTimeout(() => ov.classList.add("yell"), 1380);
+    setTimeout(() => ov.classList.add("bye"), 3200);
+    setTimeout(() => ov.remove(), 3700);
   }
   // Co-op leaderboard (top 10)
   function boardHTML(lbAll, kind, hiRank) {
