@@ -274,7 +274,7 @@ function judge(cat, ans, truth) {
 /* ---------------- State ---------------- */
 function mergeSettings(saved = {}) {
   const d = {
-    timer: 60, fair: false, allowBuy: true,
+    timer: 60, fair: false, allowBuy: true, greenArtist: true,
     lights: { enabled: true, blink: true, timesup: true, rooms: [], pick: {} },
     music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt", "poppunk", "ska"], decades: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haEntities: [], haName: "" },
   };
@@ -318,13 +318,19 @@ function save() {
   }, 300);
 }
 
-function cat() { return game.round ? CATEGORIES[game.mode][game.round.color] : null; }
+// Beginner green: "Name the artist" by default, or the classic group-or-solo choice (Settings → Game)
+function cats(mode) {
+  const c = Object.assign({}, CATEGORIES[mode]);
+  if (mode === "beginner" && game.settings.greenArtist !== false) c.green = { name: "Name the artist", type: "artist" };
+  return c;
+}
+function cat() { return game.round ? cats(game.mode)[game.round.color] : null; }
 
 /* ---------------- Views (what each screen gets) ---------------- */
 function playerPublic(p, reveal) {
   return {
     pid: p.pid, name: p.name, connected: p.connected, card: p.card, marks: p.marks,
-    answered: p.answer != null && p.answer !== "",
+    answered: p.answer != null && p.answer !== "", lockedIn: !!p.lockedIn,
     answer: reveal ? p.answer : undefined,
     correct: reveal ? !!p.correct : undefined,
     exact: reveal ? !!p.exact : undefined,
@@ -337,7 +343,7 @@ function baseView(reveal) {
   const c = cat();
   return {
     phase: game.phase, mode: game.mode, roundNo: game.roundNo, winners: game.winners,
-    tally: game.tally, settings: { timer: game.settings.timer, fair: game.settings.fair, allowBuy: !!game.settings.allowBuy },
+    tally: game.tally, settings: { timer: game.settings.timer, fair: game.settings.fair, allowBuy: !!game.settings.allowBuy, greenArtist: game.settings.greenArtist !== false },
     round: game.round ? {
       color: game.round.color, hex: COLORS[game.round.color].hex, category: c,
       endsAt: game.round.endsAt, spinStart: game.round.spinStart,
@@ -345,7 +351,7 @@ function baseView(reveal) {
       song: reveal && game.round.song ? { title: game.round.song.title, artist: game.round.song.artist, year: game.round.song.year, src: game.round.song.src, playlist: game.round.song.playlist } : undefined,
       hasSong: !!(game.round.song),
     } : null,
-    colors: COLORS, categories: CATEGORIES,
+    colors: COLORS, categories: { beginner: cats("beginner"), expert: cats("expert") },
     type: game.type, target: game.target,
     tl: tlView(), teamMode: teamMode(), teamCount: game.teamCount || 2, teams: teamsView(),
     coop: game.coop, leaderboard,
@@ -428,7 +434,7 @@ function spin() {
   if (!["ready", "reveal", "lobby"].includes(game.phase) || !Object.keys(game.players).length) return;
   clearRoundTimer();
   for (const p of Object.values(game.players)) {
-    Object.assign(p, { answer: null, correct: false, exact: false, roundMark: null });
+    Object.assign(p, { answer: null, lockedIn: false, correct: false, exact: false, roundMark: null });
     p.pendingMarks = (p.pendingMarks || []).filter(x => hasOpen(p, x.color));   // owed squares carry over
   }
   const color = pickColor();
@@ -531,7 +537,7 @@ function steal(pid, target, r, c) {
   o.marks[r][c] = false;
   if (o.roundMark && o.roundMark.r === r && o.roundMark.c === c) o.roundMark = null;
   p.pendingSteal = false;
-  toTV({ t: "steal", by: p.name, from: o.name });
+  toTV({ t: "steal", by: p.name, from: o.name, byPid: p.pid, fromPid: o.pid, r, c, fromCard: o.card, fromMarks: o.marks.map(row => row.slice()), byCard: p.card, byMarks: p.marks });
   broadcast();
 }
 
@@ -1013,6 +1019,7 @@ async function hostAction(ws, m) {
         if (m.timer) game.settings.timer = Math.max(10, Math.min(300, Number(m.timer) || 60));
         if (typeof m.fair === "boolean") { game.settings.fair = m.fair; game.bag = []; }
         if (typeof m.allowBuy === "boolean") game.settings.allowBuy = m.allowBuy;
+        if (typeof m.greenArtist === "boolean" && !(game.round && game.round.color === "green" && ["spinning", "answering", "locked"].includes(game.phase))) game.settings.greenArtist = m.greenArtist;
         if (m.lights) { Object.assign(game.settings.lights, m.lights); lights.resetSnapshot(); }
         broadcast(); break;
       case "lightsRooms":
@@ -1124,7 +1131,13 @@ wss.on("connection", ws => {
       const p = game.players[ws.pid]; if (!p) return;
       if ((p.host && HOST_PHONE.has(m.t)) || (game.coop && COOP_PHONE.has(m.t))) return hostAction(ws, m);   // co-op: everyone can move the game along
       if (String(m.t).startsWith("tl")) { if (game.type === "timeline") tlPlayerMsg(p, m); return; }
-      if (m.t === "answer" && game.phase === "answering") {
+      if (m.t === "lockIn" && game.phase === "answering") {   // player locks their answer; everyone locked → lock the round
+        p.lockedIn = !!m.on && p.answer != null && p.answer !== "";
+        const active = Object.values(game.players).filter(x => x.connected);
+        if (active.length && active.every(x => x.lockedIn)) lock(false); else broadcast();
+      }
+      else if (m.t === "answer" && game.phase === "answering") {
+        if (p.lockedIn) return;
         p.answer = m.value == null ? null : String(m.value).slice(0, 80);
         broadcast();
         const active = Object.values(game.players).filter(x => x.connected);

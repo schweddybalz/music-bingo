@@ -99,6 +99,18 @@
   .hostbtn.on { background: #FFD60A; color: #111; }
   .vol { display: inline-flex; align-items: center; gap: 6px; }
   .vol .vlv { min-width: 74px; text-align: center; font-weight: 800; font-variant-numeric: tabular-nums; }
+  #stealOv { position: fixed; inset: 0; z-index: 60; background: rgba(0,0,0,0.7); opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+  #stealOv.in { opacity: 1; } #stealOv.bye { opacity: 0; }
+  #stealOv .sw { position: absolute; inset: 0; display: flex; justify-content: center; align-items: center; gap: 12vw; }
+  #stealOv .sc { width: min(300px, 30vw); text-align: center; }
+  #stealOv .sn { font-size: 1.6rem; font-weight: 900; margin-bottom: 10px; }
+  #stealOv .cell.target { box-shadow: 0 0 0 4px #FFD60A, 0 0 24px #FFD60A; }
+  #stealOv .spy { position: absolute; left: 0; top: 0; font-size: 5rem; filter: drop-shadow(0 6px 10px #000); }
+  #stealOv .loot { position: absolute; left: 0; top: 0; font-size: 3.6rem; font-weight: 900; color: #fff; text-shadow: 0 0 12px #000, 0 0 2px #000; opacity: 0; }
+  #stealOv .loot.show { opacity: 1; }
+  #stealOv .stTxt { position: absolute; left: 50%; top: 18%; transform: translateX(-50%) scale(3); opacity: 0; font-size: clamp(3rem, 9vw, 7rem); font-weight: 900; color: #FF3B8D; text-shadow: 0 0 24px #000, 5px 5px 0 #000; }
+  #stealOv.got .stTxt { animation: stealSlam 0.3s cubic-bezier(.2,1.6,.4,1) forwards; }
+  @keyframes stealSlam { to { transform: translateX(-50%) scale(1) rotate(-6deg); opacity: 1; } }
   #ripOv { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(0,0,0,0.6); pointer-events: none; transition: opacity 0.5s; }
   #ripOv.bye { opacity: 0; }
   #ripOv .rc { position: relative; width: min(560px, 70vw); aspect-ratio: 1.5; }
@@ -207,7 +219,7 @@
 </head>
 <body>
 <header>
-  <span class="logo">MUSIC BINGO</span>
+  <span class="logo">ADOLPH BRINGO</span>
   <div class="modes" id="types"><button data-g="bingo">Bingo</button><button data-g="timeline">Timeline</button></div>
   <div class="modes" id="modes"><button data-m="beginner">Beginner</button><button data-m="expert">Expert</button></div>
   <span id="roundNo"></span>
@@ -247,9 +259,9 @@
   </div>
 </main>
 
-<div id="banner"><div class="big" id="bannerBig">BINGO!</div><div class="who" id="bannerWho"></div></div>
+<div id="banner"><div class="big" id="bannerBig">BRINGO!</div><div class="who" id="bannerWho"></div></div>
 <div class="toast" id="toast"></div>
-<div id="pinGate"><div class="logo" style="font-size:2rem">MUSIC BINGO</div><input id="pin" type="password" inputmode="numeric" placeholder="Host PIN"><button class="btn primary" id="pinGo">Enter</button></div>
+<div id="pinGate"><div class="logo" style="font-size:2rem">ADOLPH BRINGO</div><input id="pin" type="password" inputmode="numeric" placeholder="Host PIN"><button class="btn primary" id="pinGo">Enter</button></div>
 
 <div class="modal" id="settings">
   <div class="sheet">
@@ -276,6 +288,7 @@
         <p class="note">Deals everyone fresh cards and keeps the same players.</p>
         <h3>Rounds</h3>
         <div class="row"><label>Answer timer</label><input id="setTimer" class="num" type="number" min="10" max="300"> seconds</div>
+        <label class="check"><input type="checkbox" id="setGreen"> Beginner green: name the artist (off = "group or solo" choice)</label>
         <label class="check"><input type="checkbox" id="setFair"> Fair spin — every color comes up once in each set of 5 spins</label>
         <h3>Timeline</h3>
         <div class="row"><label>Cards to win</label><input id="setTarget" class="num" type="number" min="3" max="20"></div>
@@ -377,12 +390,12 @@
     if (m.t === "pin") { $("pinGate").style.display = "flex"; return; }
     if (m.t === "state") { $("pinGate").style.display = "none"; MB.syncClock(m.s); render(m.s); }
     else if (m.t === "timesup") { MB.beep(440, 0.4); MB.beep(440, 0.4, 0.5); MB.beep(330, 0.8, 1.0); $("panel").classList.remove("timesup"); void $("panel").offsetWidth; $("panel").classList.add("timesup"); }
-    else if (m.t === "bingo") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(S.type === "timeline" ? "WINNER!" : "BINGO!", (S.winners || []).map(w => w.name).join(" & ") || m.name), 150); MB.fanfare(); winFlash(m.colors); }
+    else if (m.t === "bingo") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(S.type === "timeline" ? "WINNER!" : "BRINGO!", (S.winners || []).map(w => w.name).join(" & ") || m.name), 150); MB.fanfare(); winFlash(m.colors); }
     else if (m.t === "coopOver") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(m.rank === 1 ? "NEW RECORD!" : m.kind === "race" ? "FINISHED!" : "GAME OVER", m.score.toLocaleString() + " points"), 150);
       if (m.rank === 1 || m.kind === "race") { MB.fanfare(); winFlash(m.rank === 1 ? null : ["#FF3B8D"]); } else winFlash(["#ff0000"]); }
     else if (m.t === "ripped") ripShow(m);
     else if (m.t === "liveGuess") { if (S && S.phase === "placing") showGuess(m.guess); }
-    else if (m.t === "steal") toast(`${m.by} wiped a square from ${m.from}!`);
+    else if (m.t === "steal") { if (m.fromCard) stealShow(m); else toast(`${m.by} wiped a square from ${m.from}!`); }
     else if (m.t === "allin") toast("Everyone has answered");
     else if (m.t === "toast") toast(m.msg);
     else if (m.t === "lightsRooms") renderRooms(m);
@@ -574,6 +587,41 @@
     el.hidden = !has; if (!has) return;
     const part = (label, v) => `<div class="lg"><span class="lgl">${label}</span><span class="lgv${v ? "" : " empty"}">${v ? MB.esc(v) : "…"}</span></div>`;
     el.innerHTML = part("Song", g.title) + part("Artist", g.artist) + (S && S.coop ? part("Year", g.year) : "");
+  }
+  // 🕵️ Steal: a spy tiptoes over, swipes the X off one card and sneaks it back to the thief
+  const stealAudio = new Audio("/sounds/sneaky-steal.mp3"); stealAudio.preload = "auto";
+  function stealShow(m) {
+    try { stealAudio.currentTime = 0; stealAudio.play().catch(() => {}); } catch (e) {}
+    let ov = $("stealOv"); if (ov) ov.remove();
+    ov = document.createElement("div"); ov.id = "stealOv";
+    ov.innerHTML = `<div class="sw"><div class="sc"><div class="sn">${MB.esc(m.from)}</div><div id="stV"></div></div>
+      <div class="sc"><div class="sn">${MB.esc(m.by)}</div><div id="stT"></div></div></div>
+      <div class="spy">🕵️</div><div class="loot">✕</div><div class="stTxt">STOLEN!</div>`;
+    document.body.append(ov);
+    const vm = m.fromMarks.map(r => r.slice()); vm[m.r][m.c] = true;
+    MB.card($("stV"), m.fromCard, vm, { colors: S.colors, mini: true });
+    MB.card($("stT"), m.byCard, m.byMarks, { colors: S.colors, mini: true });
+    const cell = $("stV").children[m.r * 5 + m.c]; cell.classList.add("target");
+    const spy = ov.querySelector(".spy"), loot = ov.querySelector(".loot");
+    const box = el => { const b = el.getBoundingClientRect(); return { x: b.left + b.width / 2, y: b.top + b.height / 2 }; };
+    const at = (el, p) => `translate(${p.x - el.offsetWidth / 2}px, ${p.y - el.offsetHeight / 2}px)`;
+    const home = box($("stT")), tgt = box(cell), start = { x: window.innerWidth + 80, y: tgt.y + 40 };
+    // tiptoe in (little hops), grab, sneak back to the thief's card
+    const hops = (a, b, n) => Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return { transform: at(spy, { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t - (i % 2 ? 18 : 0) }) }; });
+    requestAnimationFrame(() => ov.classList.add("in"));
+    spy.animate(hops(start, { x: tgt.x + 34, y: tgt.y + 10 }, 10), { duration: 1000, delay: 300, fill: "both", easing: "linear" });
+    loot.style.transform = at(loot, tgt);
+    setTimeout(() => {   // grab it
+      cell.classList.remove("marked"); loot.classList.add("show");
+      loot.animate([{ transform: at(loot, tgt) }, { transform: at(loot, { x: tgt.x + 20, y: tgt.y - 30 }) }], { duration: 250, fill: "forwards" });
+    }, 1350);
+    setTimeout(() => {   // sneak away with it
+      spy.animate(hops({ x: tgt.x + 34, y: tgt.y + 10 }, { x: home.x + 40, y: home.y + 20 }, 12), { duration: 1400, fill: "forwards", easing: "ease-in-out" });
+      loot.animate(hops({ x: tgt.x + 20, y: tgt.y - 30 }, { x: home.x + 10, y: home.y - 30 }, 12), { duration: 1400, fill: "forwards", easing: "ease-in-out" });
+    }, 1650);
+    setTimeout(() => ov.classList.add("got"), 3150);
+    setTimeout(() => ov.classList.add("bye"), 4000);
+    setTimeout(() => ov.remove(), 4500);
   }
   // 🗑 RIP IT UP: the song card tears in half, with sound
   const ripAudio = new Audio("/sounds/rip-it-up.mp3"); ripAudio.preload = "auto";
@@ -943,7 +991,7 @@
       const top = document.createElement("div"); top.className = "top";
       const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = (winners.has(p.pid) ? "🏆 " : "") + p.name;
       const st = document.createElement("span"); st.className = "st";
-      if (s.phase === "answering") st.textContent = p.answered ? "✓ answered" : "thinking…";
+      if (s.phase === "answering") st.textContent = p.lockedIn ? "🔒 locked in" : p.answered ? "✓ answered" : "thinking…";
       else if (p.pendingMark) st.textContent = "picking a square";
       else if (p.pendingSteal) st.textContent = "stealing!";
       else if (!p.connected) st.textContent = "away";
@@ -984,6 +1032,7 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape" && $("settings").classList.contains("open")) closeSettings(); });
   $("setTimer").onchange = e => conn.send({ t: "settings", timer: Number(e.target.value) });
   $("setFair").onchange = e => conn.send({ t: "settings", fair: e.target.checked });
+  $("setGreen").onchange = e => conn.send({ t: "settings", greenArtist: e.target.checked });
   $("setBuy").onchange = e => conn.send({ t: "settings", allowBuy: e.target.checked });
   $("setTeams").onchange = e => { const v = e.target.value, co = ["race", "strikes"].includes(v) ? v : null, n = co ? 0 : Number(v);
     if (S.phase === "lobby" && S.type === "timeline") conn.send(co ? { t: "coopNow", kind: co } : { t: "teamsNow", teams: n > 0, teamCount: n || 2 });
@@ -1005,6 +1054,7 @@
     if (document.activeElement !== $("setTimer")) $("setTimer").value = s.settings.timer;
     $("setFair").checked = s.settings.fair;
     $("setBuy").checked = !!s.settings.allowBuy;
+    $("setGreen").checked = s.settings.greenArtist !== false;
     if (document.activeElement !== $("setTeams")) $("setTeams").value = s.nextCoop ? s.nextCoop : s.nextTeamMode ? String(s.nextTeamCount || 2) : "0";
     $("teamTools").hidden = !s.teamMode || !!s.coop;
     renderTeamEdit(s);

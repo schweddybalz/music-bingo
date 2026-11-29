@@ -83,7 +83,7 @@
 </style>
 </head>
 <body>
-<header><span class="logo">MUSIC BINGO</span><span id="meName"></span><span id="conn"></span></header>
+<header><span class="logo">ADOLPH BRINGO</span><span id="meName"></span><span id="conn"></span></header>
 
 <section id="join" hidden>
   <h1>Join the game</h1>
@@ -180,7 +180,7 @@
     else if (cat) setB(cat.name, s.phase === "answering" ? MB.promptText(cat) : "");
     if (s.phase === "over") {
       const iWon = s.winners.some(w => w.pid === me.pid), others = s.winners.filter(w => w.pid !== me.pid).map(w => w.name);
-      setB(iWon ? "BINGO! 🏆" : "BINGO!", iWon ? (others.length ? "You and " + others.join(" & ") + " got a line!" : "You got a line!") : others.join(" & ") + " got a line");
+      setB(iWon ? "BRINGO! 🏆" : "BRINGO!", iWon ? (others.length ? "You and " + others.join(" & ") + " got a line!" : "You got a line!") : others.join(" & ") + " got a line");
     }
 
     if (s.phase === "answering" && r.endsAt) {
@@ -194,7 +194,8 @@
     if (s.phase === "answering") {
       if (answerKey !== key) { answerKey = key; draft = me.answer; buildAnswer(cat); }
       $("answer").hidden = false;
-      $("saved").textContent = me.answered ? "✓ Answer saved — you can change it until time's up" : "";
+      $("saved").textContent = me.answered ? "✓ Answer saved — lock it in when you're sure" : "";
+      lockInState(s);
     } else {
       $("answer").hidden = true;
       if (s.phase !== "answering") answerKey = null;
@@ -527,7 +528,7 @@
 
   function setB(t, sub) { $("bTitle").textContent = t; $("bSub").textContent = sub || ""; }
 
-  function sendAnswer(v) { draft = v; conn.send({ t: "answer", value: v }); if (navigator.vibrate) navigator.vibrate(20); }
+  function sendAnswer(v) { draft = v; conn.send({ t: "answer", value: v }); if (navigator.vibrate) navigator.vibrate(20); lockInState(S); }
 
   function buildAnswer(cat) {
     const box = $("answer"); box.innerHTML = "";
@@ -553,6 +554,7 @@
       inp.oninput = () => {
         clearTimeout(deb);
         const v = inp.value.trim();
+        lockInState(S);
         if (isYear && v && !/^\d{4}$/.test(v)) { $("saved").textContent = ""; return; }
         deb = setTimeout(() => sendAnswer(v), 350);
       };
@@ -560,6 +562,29 @@
       box.append(inp);
     }
     const saved = document.createElement("div"); saved.id = "saved"; box.append(saved);
+    // Lock it in: when everyone has locked, the round locks itself
+    const lk = document.createElement("button"); lk.id = "lockInBtn"; lk.className = "btn pink"; lk.style.cssText = "width:100%;margin-top:12px";
+    lk.onclick = () => {
+      const inp = box.querySelector("input");
+      if (inp && !(S.me && S.me.lockedIn)) {
+        const v = inp.value.trim();
+        if (inp.inputMode === "numeric" && !/^\d{4}$/.test(v)) { $("saved").textContent = "Enter a 4-digit year first"; return; }
+        if (v && v !== draft) sendAnswer(v);
+      }
+      conn.send({ t: "lockIn", on: !(S.me && S.me.lockedIn) });
+    };
+    box.append(lk);
+    lockInState(S);
+  }
+  function lockInState(s) {
+    const lk = document.getElementById("lockInBtn"); if (!lk || !s || !s.me) return;
+    const inp = $("answer").querySelector("input");
+    const on = !!s.me.lockedIn, has = !!((draft && String(draft).trim()) || (inp && inp.value.trim()));
+    lk.textContent = on ? "🔒 Locked in — tap to change" : "🔒 Lock it in";
+    lk.className = "btn " + (on ? "" : "pink"); lk.disabled = !on && !has;
+    $("answer").querySelectorAll("input, .choices button").forEach(el => el.disabled = on);
+    const waiting = s.players.filter(p => p.connected && !p.lockedIn).length;
+    if (on) $("saved").textContent = waiting ? `Waiting on ${waiting} more…` : "";
   }
 </script>
 </body>
