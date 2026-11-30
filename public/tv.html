@@ -93,7 +93,9 @@
   #miniJoin { display: flex; align-items: center; gap: 10px; background: #fff; color: #111; border-radius: 12px; padding: 5px 10px 5px 5px; font-weight: 800; font-size: 0.85rem; }
   #miniJoin[hidden] { display: none; }
   #miniQr { width: 58px; height: 58px; display: block; }
-  #miniUrl { line-height: 1.15; max-width: 130px; }
+  #miniUrl { line-height: 1.2; max-width: 210px; }
+  #miniUrl b { display: block; font-size: 1rem; }
+  #miniUrl small { display: block; font-size: 0.72rem; font-weight: 700; opacity: 0.75; overflow-wrap: anywhere; }
   header { min-height: 68px; }
   .teamsel { padding: 6px 8px; border-radius: 8px; border: 0; margin-right: 8px; }
   .hostbtn.on { background: #FFD60A; color: #111; }
@@ -141,6 +143,7 @@
   .liveLb .lr { display: flex; gap: 8px; padding: 3px 6px; border-radius: 8px; }
   .liveLb .lr .n { width: 1.6em; opacity: 0.6; } .liveLb .lr .nm { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .liveLb .lr .sc { font-weight: 900; }
   .liveLb .lr.cur { background: rgba(255,214,10,0.3); }
+  .liveLb .lr.gap { justify-content: center; opacity: 0.5; padding: 0; line-height: 1; }
   #ptsRow .ptot { font-size: clamp(2.4rem, 5vw, 4rem); font-weight: 900; margin-top: 6px; }
   #liveGuess { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; margin-top: 18px; }
   #liveGuess[hidden] { display: none; }
@@ -225,6 +228,7 @@
   <span id="roundNo"></span>
   <span class="spacer"></span>
   <div id="miniJoin" hidden><img id="miniQr" alt="Join"><span id="miniUrl"></span></div>
+  <span id="where" style="font-size:1.4rem"></span>
   <span id="conn"></span>
   <button class="btn small" id="gear">⚙︎ Settings</button>
 </header>
@@ -261,7 +265,7 @@
 
 <div id="banner"><div class="big" id="bannerBig">BINGO!</div><div class="who" id="bannerWho"></div></div>
 <div class="toast" id="toast"></div>
-<div id="pinGate"><div class="logo" style="font-size:2rem">MUSIC BINGO</div><input id="pin" type="password" inputmode="numeric" placeholder="Host PIN"><button class="btn primary" id="pinGo">Enter</button></div>
+<div id="pinGate"><div class="logo" style="font-size:2rem">MUSIC BINGO</div><input id="pin" type="password" inputmode="numeric" placeholder="Host PIN"><button class="btn primary" id="pinGo">Enter</button><div id="pinMsg" class="note"></div></div>
 
 <div class="modal" id="settings">
   <div class="sheet">
@@ -387,7 +391,16 @@
   const conn = MB.connect(onMsg, () => conn.send({ t: "hello", role: "tv", pin: $("pin").value || pin }));
 
   function onMsg(m) {
-    if (m.t === "pin") { $("pinGate").style.display = "flex"; return; }
+    if (m.t === "pin") {
+      $("pinGate").style.display = "flex";
+      $("pinMsg").textContent = m.locked ? `Too many wrong PINs — try again in ${m.locked} min` : m.wrong ? "Wrong PIN" : "";
+      if (m.wrong) try { localStorage.removeItem("mbPin"); } catch (e) {}   // don't keep retrying a bad saved PIN
+      $("pin").disabled = $("pinGo").disabled = !!m.locked; return;
+    }
+    if (m.t === "where") {   // 🏠 = lights & home speakers available; 🌍 = away (public link from outside the house)
+      $("where").textContent = m.home ? "🏠" : "🌍"; $("where").title = m.home ? "At home — lights and home speakers on" : "Away — lights and home speakers are off; use Play through: Spotify";
+      return;
+    }
     if (m.t === "state") { $("pinGate").style.display = "none"; MB.syncClock(m.s); render(m.s); }
     else if (m.t === "timesup") { MB.beep(440, 0.4); MB.beep(440, 0.4, 0.5); MB.beep(330, 0.8, 1.0); $("panel").classList.remove("timesup"); void $("panel").offsetWidth; $("panel").classList.add("timesup"); }
     else if (m.t === "bingo") { clearTimeout(window._bingo); window._bingo = setTimeout(() => banner(S.type === "timeline" ? "WINNER!" : "BINGO!", (S.winners || []).map(w => w.name).join(" & ") || m.name), 150); MB.fanfare(); winFlash(m.colors); }
@@ -675,19 +688,22 @@
   // Live leaderboard under the co-op scoreboard: where this run would land right now
   function liveBoard(s) {
     const c = s.coop, all = ((s.leaderboard || {})[c.kind] || []);
-    let rows;
-    if (c.done) rows = all.slice(0, 10).map((e, i) => ({ n: i + 1, name: e.name, score: e.score, cur: i + 1 === c.rank }));
+    // This run sits at its real rank: in the top 10 it's slotted in place; lower down it's the top 9, a gap, then this run
+    let rows, list, rank;
+    if (c.done) { list = all.map(e => ({ name: e.name, score: e.score })); rank = c.rank || list.length; }
     else {
-      const above = all.filter(e => e.score > c.score).length;
-      rows = all.slice(0, 9).map((e, i) => ({ n: i + 1, name: e.name, score: e.score }));
-      rows.splice(Math.min(above, rows.length), 0, { name: c.name + " (now)", score: c.score, cur: true });
-      rows = rows.slice(0, 10); rows.forEach((r, i) => r.n = i + 1);
+      list = all.map(e => ({ name: e.name, score: e.score }));
+      rank = all.filter(e => e.score > c.score).length + 1;
+      list.splice(rank - 1, 0, { name: c.name, score: c.score });
     }
+    list.forEach((r, i) => { r.n = i + 1; r.cur = i + 1 === rank; });
+    if (rank <= 10) rows = list.slice(0, 10);
+    else rows = list.slice(0, 9).concat([{ gap: true }, list[rank - 1]]);
     const top = all[0];
     const head = c.done ? (c.kind === "race" ? "🏁 Best runs" : "💥 Best runs")
       : !top ? "🏆 First run — it's yours" : c.score > top.score ? "🏆 You're on top!" : `🏆 ${(top.score - c.score + 1).toLocaleString()} to take #1`;
     if (!rows.length) return `<div class="lh">${head}</div>`;
-    return `<div class="lh"><span>${head}</span></div>` + rows.map(r => `<div class="lr${r.cur ? " cur" : ""}"><span class="n">${r.n}</span><span class="nm">${MB.esc(r.name)}</span><span class="sc">${r.score.toLocaleString()}</span></div>`).join("");
+    return `<div class="lh"><span>${head}</span></div>` + rows.map(r => r.gap ? `<div class="lr gap">⋮</div>` : `<div class="lr${r.cur ? " cur" : ""}"><span class="n">${r.n}</span><span class="nm">${MB.esc(r.name)}</span><span class="sc">${r.score.toLocaleString()}</span></div>`).join("");
   }
   function tlTruthForm(prev) {
     const wrap = document.createElement("div"); wrap.className = "truth"; wrap.style.flexWrap = "wrap";
@@ -745,7 +761,7 @@
     joinAddr = j.url || joinUrl();
     const qr = "/qr?u=" + encodeURIComponent(joinAddr), short = joinAddr.replace(/^https?:\/\//, "").replace(/\/$/, "");
     $("qr").src = qr; $("miniQr").src = qr;
-    $("joinUrl").textContent = short; $("miniUrl").textContent = "Scan to join " + short;
+    $("joinUrl").textContent = short; $("miniUrl").innerHTML = `<b>Scan to join</b><small>${MB.esc(short).replace(/\./g, ".<wbr>")}</small>`;
     return joinAddr;
   }
   loadJoin();

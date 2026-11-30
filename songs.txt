@@ -1278,3 +1278,5 @@
 1995|Marilyn Manson|Sweet Dreams (Are Made of This)|rock|g
 2001|Marilyn Manson|Tainted Love|rock|g
 1992|The Cranberries|Dreams|alt|g
+1996|Butthole Surfers|Pepper|alt|g
+1996|Nada Surf|Popular|alt|g

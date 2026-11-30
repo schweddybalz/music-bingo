@@ -61,8 +61,43 @@ function pickSong() {
   return Object.assign({}, s, { year: songYear(s) });
 }
 // Home Assistant helper (used to play songs on Sonos and for lights)
+/* ---------- Home-only lights & speakers ----------
+   Someone using the game from outside the house (through the public Funnel link) can't drive the
+   Hue lights or the home speakers. A connection counts as "home" if it came straight in on the LAN /
+   tailnet (no proxy), or through the public link from this house's own internet address. */
+const homeWan = { v4: null, v6: null };
+async function refreshWan() {
+  for (const [k, url] of [["v4", "https://api.ipify.org"], ["v6", "https://api64.ipify.org"]]) {
+    try { const r = await fetch(url, { signal: AbortSignal.timeout(5000) }); if (r.ok) homeWan[k] = (await r.text()).trim(); } catch (e) {}
+  }
+}
+refreshWan(); setInterval(refreshWan, 10 * 60 * 1000);
+const v6prefix = ip => ip && ip.includes(":") ? ip.toLowerCase().split(":").slice(0, 4).join(":") : null;
+function clientInfo(req) {
+  const xff = (req.headers["x-forwarded-for"] || "").split(",")[0].trim().replace(/^::ffff:/, "");
+  const host = String(req.headers.host || "").split(":")[0];
+  const proxied = !!xff || !!req.headers["tailscale-funnel-request"] || /\.ts\.net$/i.test(host);
+  const ip = xff || (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
+  const fromHome = !proxied || (ip && (ip === homeWan.v4 || ip === homeWan.v6 || (v6prefix(ip) && v6prefix(ip) === v6prefix(homeWan.v6))));
+  if (proxied) console.log(`connect via public link from ${ip || "?"} → ${fromHome ? "home" : "away"}`);
+  return { ip, home: !!fromHome };
+}
+let ctlRemote = false;   // set by whoever last ran the game (TV / host / co-op controls)
+const homeOk = () => !ctlRemote;
+const AWAY_MSG = "Lights and home speakers only work from home — use Play through: Spotify when you're away";
+
+// Wrong host PINs: 5 strikes per address, then a 15-minute lockout
+const pinFails = new Map();
+function pinLocked(ip) { const f = pinFails.get(ip); return f && f.until > Date.now() ? Math.ceil((f.until - Date.now()) / 60000) : 0; }
+function pinFail(ip) {
+  const f = pinFails.get(ip) || { n: 0, until: 0 };
+  f.n++; if (f.n >= 5) { f.until = Date.now() + 15 * 60 * 1000; f.n = 0; console.log("PIN lockout for", ip); }
+  pinFails.set(ip, f);
+}
+
 async function haApi(p, body) {
   if (!HA_URL || !HA_TOKEN) throw new Error("Add HA_URL and HA_TOKEN to docker-compose.yml");
+  if (!homeOk() && !p.startsWith("/api/template")) throw new Error(AWAY_MSG);
   const res = await fetch(HA_URL + p, { method: "POST", headers: { Authorization: "Bearer " + HA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!res.ok) throw new Error("Home Assistant " + res.status + " " + (await res.text()).slice(0, 120));
   return (res.headers.get("content-type") || "").includes("json") ? res.json() : res.text();
@@ -867,6 +902,7 @@ const lights = (() => {
   const on = () => HA_URL && HA_TOKEN && game.settings.lights.enabled && game.settings.lights.rooms.length;
 
   async function ha(p, body) {
+    if (!homeOk()) throw new Error(AWAY_MSG);
     const res = await fetch(HA_URL + p, { method: "POST", headers: { Authorization: "Bearer " + HA_TOKEN, "Content-Type": "application/json" }, body: JSON.stringify(body) });
     if (!res.ok) throw new Error("HA " + res.status);
     return (res.headers.get("content-type") || "").includes("json") ? res.json() : res.text();
@@ -1108,14 +1144,20 @@ async function hostAction(ws, m) {
 }
 
 /* ---------------- Message handling ---------------- */
-wss.on("connection", ws => {
+wss.on("connection", (ws, req) => {
+  Object.assign(ws, clientInfo(req));
   ws.on("message", async raw => {
     let m; try { m = JSON.parse(raw); } catch { return; }
 
     if (m.t === "hello") {
       if (m.role === "tv") {
-        if (HOST_PIN && m.pin !== HOST_PIN) return send(ws, { t: "pin" });
-        ws.role = "tv"; send(ws, { t: "state", s: tvView() });
+        if (HOST_PIN) {
+          const wait = pinLocked(ws.ip);
+          if (wait) return send(ws, { t: "pin", locked: wait });
+          if (m.pin !== HOST_PIN) { if (m.pin) pinFail(ws.ip); return send(ws, { t: "pin", wrong: !!m.pin, locked: pinLocked(ws.ip) }); }
+          pinFails.delete(ws.ip);
+        }
+        ws.role = "tv"; send(ws, { t: "where", home: ws.home }); send(ws, { t: "state", s: tvView() });
       } else {
         ws.role = "player";
         const p = joinPlayer(m.name, m.pid);
@@ -1129,7 +1171,7 @@ wss.on("connection", ws => {
 
     if (ws.role === "player") {
       const p = game.players[ws.pid]; if (!p) return;
-      if ((p.host && HOST_PHONE.has(m.t)) || (game.coop && COOP_PHONE.has(m.t))) return hostAction(ws, m);   // co-op: everyone can move the game along
+      if ((p.host && HOST_PHONE.has(m.t)) || (game.coop && COOP_PHONE.has(m.t))) { ctlRemote = !ws.home; return hostAction(ws, m); }   // co-op: everyone can move the game along
       if (String(m.t).startsWith("tl")) { if (game.type === "timeline") tlPlayerMsg(p, m); return; }
       if (m.t === "lockIn" && game.phase === "answering") {   // player locks their answer; everyone locked → lock the round
         p.lockedIn = !!m.on && p.answer != null && p.answer !== "";
@@ -1157,6 +1199,7 @@ wss.on("connection", ws => {
     }
 
     if (ws.role !== "tv") return;
+    ctlRemote = !ws.home;
     await hostAction(ws, m);
   });
   ws.on("close", () => {
