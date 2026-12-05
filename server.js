@@ -11,6 +11,7 @@ const QRCode = require("qrcode");
 const PORT = Number(process.env.PORT || 8086);
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, "data");
 const PUBLIC_URL = (process.env.PUBLIC_URL || "").replace(/\/$/, "");
+const JOIN_URL = PUBLIC_URL ? PUBLIC_URL + "/" : "";   // e.g. https://…ts.net/bingo/ behind PraulBox
 const HA_URL = (process.env.HA_URL || "").replace(/\/$/, "");
 const HA_TOKEN = process.env.HA_TOKEN || "";
 const HOST_PIN = process.env.HOST_PIN || ""; // optional: required to open /tv controls
@@ -63,8 +64,9 @@ function pickSong() {
 // Home Assistant helper (used to play songs on Sonos and for lights)
 /* ---------- Home-only lights & speakers ----------
    Someone using the game from outside the house (through the public Funnel link) can't drive the
-   Hue lights or the home speakers. A connection counts as "home" if it came straight in on the LAN /
-   tailnet (no proxy), or through the public link from this house's own internet address. */
+   Hue lights or the home speakers. A connection counts as "home" if it comes from a LAN / tailnet
+   address (directly, or through PraulBox on the LAN/tailnet), or through the public link from this
+   house's own internet address. */
 const homeWan = { v4: null, v6: null };
 async function refreshWan() {
   for (const [k, url] of [["v4", "https://api.ipify.org"], ["v6", "https://api64.ipify.org"]]) {
@@ -73,13 +75,27 @@ async function refreshWan() {
 }
 refreshWan(); setInterval(refreshWan, 10 * 60 * 1000);
 const v6prefix = ip => ip && ip.includes(":") ? ip.toLowerCase().split(":").slice(0, 4).join(":") : null;
+// Which address did this connection really come from? Walk X-Forwarded-For from the right, skipping hops
+// that are this NAS itself (loopback, Docker networks: PraulBox/Caddy, Tailscale Funnel, docker-proxy).
+// Anything an outside client writes into the header sits further left and is never reached.
+const v4num = ip => { const m = /^(\d+)\.(\d+)\.(\d+)\.(\d+)$/.exec(ip); return m ? ((m[1] << 24) | (m[2] << 16) | (m[3] << 8) | +m[4]) >>> 0 : null; };
+const inNet = (ip, cidr) => { const [net, bits] = cidr.split("/"), n = v4num(ip); if (n === null) return false;
+  const mask = Number(bits) ? (~0 << (32 - bits)) >>> 0 : 0; return ((n & mask) >>> 0) === ((v4num(net) & mask) >>> 0); };
+const LOCAL_HOPS = ["127.0.0.0/8", "172.16.0.0/12"];   // this NAS: loopback + Docker networks
+const HOME_NETS = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10", "127.0.0.0/8", "169.254.0.0/16"];   // LAN, tailnet, loopback
+const isLocalHop = ip => ip === "::1" || LOCAL_HOPS.some(c => inNet(ip, c));
+const isPrivate = ip => HOME_NETS.some(c => inNet(ip, c)) || /^(::1$|f[cd][0-9a-f]{2}:|fe[89ab][0-9a-f]:)/i.test(ip);   // + IPv6 ULA (tailnet fd7a:…) / link-local
+const clean = ip => String(ip || "").trim().replace(/^::ffff:/i, "").replace(/^\[|\]$/g, "");
 function clientInfo(req) {
-  const xff = (req.headers["x-forwarded-for"] || "").split(",")[0].trim().replace(/^::ffff:/, "");
-  const host = String(req.headers.host || "").split(":")[0];
-  const proxied = !!xff || !!req.headers["tailscale-funnel-request"] || /\.ts\.net$/i.test(host);
-  const ip = xff || (req.socket.remoteAddress || "").replace(/^::ffff:/, "");
-  const fromHome = !proxied || (ip && (ip === homeWan.v4 || ip === homeWan.v6 || (v6prefix(ip) && v6prefix(ip) === v6prefix(homeWan.v6))));
-  if (proxied) console.log(`connect via public link from ${ip || "?"} → ${fromHome ? "home" : "away"}`);
+  const peer = clean(req.socket.remoteAddress);
+  const hops = (req.headers["x-forwarded-for"] || "").split(",").map(clean).filter(Boolean);
+  let ip = peer;
+  if (isLocalHop(peer)) while (hops.length) { ip = hops.pop(); if (!isLocalHop(ip)) break; }
+  // Funnel marks its requests; those are only "home" from this house's own internet address.
+  const funnel = !!req.headers["tailscale-funnel-request"];
+  const wanMatch = ip === homeWan.v4 || ip === homeWan.v6 || (v6prefix(ip) && v6prefix(ip) === v6prefix(homeWan.v6));
+  const fromHome = wanMatch || (!funnel && isPrivate(ip));
+  if (ip !== peer || funnel) console.log(`connect ${funnel ? "via Funnel" : "via proxy"} from ${ip || "?"} → ${fromHome ? "home" : "away"}`);
   return { ip, home: !!fromHome };
 }
 let ctlRemote = false;   // set by whoever last ran the game (TV / host / co-op controls)
@@ -417,7 +433,7 @@ function phoneView(pid) {
   const v = baseView(reveal);
   const me = game.players[pid];
   v.me = me ? Object.assign(playerPublic(me, true), { answer: me.answer }) : null;
-  if (me && (me.host || game.coop)) v.hostInfo = { musicOn: musicOn(), volume: vol.level, joinUrl: PUBLIC_URL || null,
+  if (me && (me.host || game.coop)) v.hostInfo = { musicOn: musicOn(), volume: vol.level, joinUrl: JOIN_URL || null,
     answers: game.round && ["locked", "reveal"].includes(game.phase) ? Object.values(game.players).map(p => ({ pid: p.pid, name: p.name, answer: p.answer, correct: !!p.correct })) : null,
     truth: game.round && ["reveal", "over"].includes(game.phase) ? game.round.truth : null };
   v.players = Object.values(game.players).map(p => playerPublic(p, reveal));
@@ -429,7 +445,7 @@ const app = express();
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"] }));
 app.get("/tv", (req, res) => res.sendFile(path.join(__dirname, "public", "tv.html")));
 app.get("/qr", async (req, res) => {
-  const url = PUBLIC_URL || String(req.query.u || "");
+  const url = JOIN_URL || String(req.query.u || "");
   if (!/^https?:\/\//.test(url)) return res.status(400).end();
   res.type("svg").send(await QRCode.toString(url, { type: "svg", margin: 1, color: { dark: "#000", light: "#fff" } }));
 });
@@ -440,7 +456,7 @@ app.get("/spotify/callback", async (req, res) => {
     res.send('<body style="font:20px system-ui;background:#0b0b12;color:#fff;text-align:center;padding:60px">✅ Spotify connected. You can close this tab.</body>');
   } catch (e) { res.status(400).send("Spotify connection failed: " + String(e.message).replace(/</g, "&lt;")); }
 });
-app.get("/joinurl", (req, res) => res.json({ url: PUBLIC_URL || null }));
+app.get("/joinurl", (req, res) => res.json({ url: JOIN_URL || null }));
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: "/ws" });

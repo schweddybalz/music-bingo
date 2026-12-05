@@ -13,7 +13,7 @@ services:
       - ./spotify.js:/app/spotify.js
       - ./songs.txt:/app/songs.txt
     environment:
-      # Address in the join QR code — your NAS's LAN IP so guests on Wi-Fi can join
+      # Address in the join QR code. Behind PraulBox: https://<nas>.<tailnet>.ts.net/bingo
       - PUBLIC_URL=http://NAS-IP:8086
       # Spotify (from developer.spotify.com → your app → Settings)
       - SPOTIFY_CLIENT_ID=

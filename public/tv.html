@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Music Bingo — TV</title>
-<link rel="icon" href="/favicon.ico" sizes="any">
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<link rel="stylesheet" href="/style.css">
+<link rel="icon" href="favicon.ico" sizes="any">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="style.css">
 <style>
   html, body { height: 100%; overflow: hidden; }
   body { display: flex; flex-direction: column; }
@@ -379,7 +379,7 @@
   </div>
 </div>
 
-<script src="/common.js"></script>
+<script src="common.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   let S = null, prevPhase = null, prevRound = 0, spinAnim = null, tick = null, lastBeepSec = null, showLobby = false;
@@ -602,7 +602,7 @@
     el.innerHTML = part("Song", g.title) + part("Artist", g.artist) + (S && S.coop ? part("Year", g.year) : "");
   }
   // 🕵️ Steal: a spy tiptoes over, swipes the X off one card and sneaks it back to the thief
-  const stealAudio = new Audio("/sounds/sneaky-steal.mp3"); stealAudio.preload = "auto";
+  const stealAudio = new Audio(BASE + "sounds/sneaky-steal.mp3"); stealAudio.preload = "auto";
   function stealShow(m) {
     try { stealAudio.currentTime = 0; stealAudio.play().catch(() => {}); } catch (e) {}
     let ov = $("stealOv"); if (ov) ov.remove();
@@ -637,7 +637,7 @@
     setTimeout(() => ov.remove(), 4500);
   }
   // 🗑 RIP IT UP: the song card tears in half, with sound
-  const ripAudio = new Audio("/sounds/rip-it-up.mp3"); ripAudio.preload = "auto";
+  const ripAudio = new Audio(BASE + "sounds/rip-it-up.mp3"); ripAudio.preload = "auto";
   function ripShow(m) {
     try { ripAudio.currentTime = 0; ripAudio.play().catch(() => {}); } catch (e) {}
     let ov = $("ripOv"); if (ov) ov.remove();
@@ -753,13 +753,13 @@
       requestAnimationFrame(fitPlayers);
   }
 
-  function joinUrl() { return location.origin + "/"; }
+  function joinUrl() { return location.origin + BASE; }
   let joinAddr = null;
   async function loadJoin() {
     if (joinAddr) return joinAddr;
-    const j = await fetch("/joinurl").then(r => r.json()).catch(() => ({}));
+    const j = await fetch(BASE + "joinurl").then(r => r.json()).catch(() => ({}));
     joinAddr = j.url || joinUrl();
-    const qr = "/qr?u=" + encodeURIComponent(joinAddr), short = joinAddr.replace(/^https?:\/\//, "").replace(/\/$/, "");
+    const qr = BASE + "qr?u=" + encodeURIComponent(joinAddr), short = joinAddr.replace(/^https?:\/\//, "").replace(/\/$/, "");
     $("qr").src = qr; $("miniQr").src = qr;
     $("joinUrl").textContent = short; $("miniUrl").innerHTML = `<b>Scan to join</b><small>${MB.esc(short).replace(/\./g, ".<wbr>")}</small>`;
     return joinAddr;

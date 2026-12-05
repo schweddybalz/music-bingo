@@ -1,9 +1,11 @@
 // Shared helpers for TV and phone screens
+// Base folder of this page: "/" normally, "/bingo/" behind PraulBox
+const BASE = location.pathname.replace(/[^/]*$/, "");
 const MB = {
   connect(onMsg, onOpen) {
     let ws, retry = 500;
     const open = () => {
-      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/ws");
+      ws = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + BASE + "ws");
       ws.onopen = () => { retry = 500; MB.setConn(true); onOpen && onOpen(); };
       ws.onmessage = e => { try { onMsg(JSON.parse(e.data)); } catch (err) { console.error(err); } };
       ws.onclose = () => { MB.setConn(false); setTimeout(open, retry); retry = Math.min(retry * 2, 5000); };
