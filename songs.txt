@@ -1280,3 +1280,173 @@
 1992|The Cranberries|Dreams|alt|g
 1996|Butthole Surfers|Pepper|alt|g
 1996|Nada Surf|Popular|alt|g
+# ---------- 🎄 Christmas edition ----------
+# year|artist|title|xmas|s/g|o/c|other accepted titles (separated by ;)
+# Only used when 🎄 Christmas is switched on; never mixed into regular games. Several versions of a song are fine.
+# year = when THIS version came out · o = first artist to release the song, c = cover (carols count as covers),
+# - = murky history, so it's never used for the "Original or cover?" square
+1942|Bing Crosby|White Christmas|xmas|s|o
+1943|Bing Crosby|I'll Be Home for Christmas|xmas|s|o
+1943|Bing Crosby & The Andrews Sisters|Jingle Bells|xmas|g|c
+1944|Judy Garland|Have Yourself a Merry Little Christmas|xmas|s|o
+1945|Vaughn Monroe|Let It Snow! Let It Snow! Let It Snow!|xmas|s|o|Let It Snow
+1947|Gene Autry|Here Comes Santa Claus|xmas|s|o
+1948|Spike Jones|All I Want for Christmas Is My Two Front Teeth|xmas|g|o|My Two Front Teeth;Two Front Teeth
+1949|Gene Autry|Rudolph the Red-Nosed Reindeer|xmas|s|o|Rudolph;Rudolf
+1950|Gene Autry|Frosty the Snowman|xmas|s|o|Frosty
+1950|Bing Crosby & The Andrews Sisters|Mele Kalikimaka|xmas|g|o
+1950|Bing Crosby & Carol Richards|Silver Bells|xmas|g|o
+1950|Kay Starr|(Everybody's Waitin' for) The Man with the Bag|xmas|s|o|Man with the Bag
+1950|Frank Sinatra|Let It Snow! Let It Snow! Let It Snow!|xmas|s|c|Let It Snow
+1951|Perry Como|It's Beginning to Look a Lot Like Christmas|xmas|s|-
+1952|Jimmy Boyd|I Saw Mommy Kissing Santa Claus|xmas|s|o
+1953|Eartha Kitt|Santa Baby|xmas|s|o
+1953|Gayla Peevey|I Want a Hippopotamus for Christmas|xmas|s|o|Hippopotamus
+1953|Louis Armstrong|'Zat You, Santa Claus?|xmas|s|o|Is That You Santa Claus
+1954|Perry Como|(There's No Place Like) Home for the Holidays|xmas|s|o
+1954|The Drifters|White Christmas|xmas|g|c
+1955|The Singing Dogs|Jingle Bells|xmas|g|c
+1957|Elvis Presley|Blue Christmas|xmas|s|c
+1957|Elvis Presley|Santa Claus Is Back in Town|xmas|s|o
+1957|Elvis Presley|Here Comes Santa Claus|xmas|s|c
+1957|Bobby Helms|Jingle Bell Rock|xmas|s|o
+1957|Frank Sinatra|Jingle Bells|xmas|s|c
+1957|Frank Sinatra|Have Yourself a Merry Little Christmas|xmas|s|c
+1958|Brenda Lee|Rockin' Around the Christmas Tree|xmas|s|o
+1958|Alvin and the Chipmunks|The Chipmunk Song (Christmas Don't Be Late)|xmas|g|o|Chipmunk Christmas
+1958|Chuck Berry|Run Rudolph Run|xmas|s|o|Run Run Rudolph
+1958|Harry Simeone Chorale|The Little Drummer Boy|xmas|g|c|Drummer Boy
+1958|Johnny Mathis|Winter Wonderland|xmas|s|c
+1958|Johnny Mathis|Sleigh Ride|xmas|s|c
+1959|Dean Martin|Let It Snow! Let It Snow! Let It Snow!|xmas|s|c|Let It Snow
+1959|Dean Martin|Baby, It's Cold Outside|xmas|s|c
+1959|Dean Martin|Rudolph the Red-Nosed Reindeer|xmas|s|c|Rudolph;Rudolf
+1959|Dean Martin|Winter Wonderland|xmas|s|c
+1960|Ella Fitzgerald|Frosty the Snowman|xmas|s|c|Frosty
+1960|Ella Fitzgerald|Sleigh Ride|xmas|s|c
+1960|Charles Brown|Please Come Home for Christmas|xmas|s|o
+1960|Nat King Cole|Deck the Halls|xmas|s|c
+1960|Lou Monte|Dominick the Donkey|xmas|s|o
+1961|Nat King Cole|The Christmas Song (Chestnuts Roasting on an Open Fire)|xmas|s|o|Chestnuts Roasting;Chestnuts
+1963|Bing Crosby|Do You Hear What I Hear?|xmas|s|c
+1963|Andy Williams|It's the Most Wonderful Time of the Year|xmas|s|o|Most Wonderful Time of the Year
+1963|Andy Williams|Happy Holiday / The Holiday Season|xmas|s|c|Happy Holiday;Happy Holidays;The Holiday Season
+1963|The Ronettes|Sleigh Ride|xmas|g|c
+1963|The Ronettes|Frosty the Snowman|xmas|g|c|Frosty
+1963|The Ronettes|I Saw Mommy Kissing Santa Claus|xmas|g|c
+1963|The Crystals|Santa Claus Is Coming to Town|xmas|g|c
+1963|Darlene Love|Christmas (Baby Please Come Home)|xmas|s|o
+1963|Darlene Love|Winter Wonderland|xmas|s|c
+1963|The Beach Boys|Little Saint Nick|xmas|g|o
+1964|The Beach Boys|The Man with All the Toys|xmas|g|o
+1964|Burl Ives|A Holly Jolly Christmas|xmas|s|-|Have a Holly Jolly Christmas
+1965|Vince Guaraldi Trio|Christmas Time Is Here|xmas|g|o
+1966|Thurl Ravenscroft|You're a Mean One, Mr. Grinch|xmas|s|o|The Grinch;Mr Grinch;Mean One
+1966|Stevie Wonder|Someday at Christmas|xmas|s|o
+1967|Stevie Wonder|What Christmas Means to Me|xmas|s|o
+1967|The Royal Guardsmen|Snoopy's Christmas|xmas|g|o
+1968|James Brown|Santa Claus Go Straight to the Ghetto|xmas|s|o
+1968|Otis Redding|Merry Christmas Baby|xmas|s|c
+1970|The Jackson 5|Santa Claus Is Coming to Town|xmas|g|c
+1970|The Jackson 5|I Saw Mommy Kissing Santa Claus|xmas|g|c
+1970|José Feliciano|Feliz Navidad|xmas|s|o
+1970|Donny Hathaway|This Christmas|xmas|s|o
+1970|Carpenters|Merry Christmas Darling|xmas|g|o
+1970|The Temptations|Rudolph the Red-Nosed Reindeer|xmas|g|c|Rudolph;Rudolf
+1971|John Lennon & Yoko Ono|Happy Xmas (War Is Over)|xmas|g|o|So This Is Christmas
+1971|Joni Mitchell|River|xmas|s|o
+1973|Elton John|Step into Christmas|xmas|s|o
+1973|Slade|Merry Xmas Everybody|xmas|g|o
+1973|Wizzard|I Wish It Could Be Christmas Everyday|xmas|g|o
+1975|Greg Lake|I Believe in Father Christmas|xmas|s|o
+1977|The Kinks|Father Christmas|xmas|g|o
+1978|Eagles|Please Come Home for Christmas|xmas|g|c
+1978|Carpenters|Sleigh Ride|xmas|g|c
+1978|Boney M.|Mary's Boy Child / Oh My Lord|xmas|g|c|Mary's Boy Child
+1979|Paul McCartney|Wonderful Christmastime|xmas|s|o|Simply Having a Wonderful Christmastime
+1979|Elmo & Patsy|Grandma Got Run Over by a Reindeer|xmas|g|o
+1980|The Temptations|Silent Night|xmas|g|c
+1980|Dan Fogelberg|Same Old Lang Syne|xmas|s|o
+1981|Bruce Springsteen|Santa Claus Is Comin' to Town|xmas|s|c
+1981|The Waitresses|Christmas Wrapping|xmas|g|o
+1981|Billy Squier|Christmas Is the Time to Say I Love You|xmas|s|o
+1982|Bing Crosby & David Bowie|Peace on Earth / Little Drummer Boy|xmas|g|c|Little Drummer Boy;Peace on Earth
+1983|Hall & Oates|Jingle Bell Rock|xmas|g|c
+1983|The Pretenders|2000 Miles|xmas|g|o|Two Thousand Miles
+1984|Wham!|Last Christmas|xmas|g|o
+1984|Band Aid|Do They Know It's Christmas?|xmas|g|o|Feed the World
+1984|Queen|Thank God It's Christmas|xmas|g|o
+1984|Mannheim Steamroller|Deck the Halls|xmas|g|c
+1985|Bryan Adams|Christmas Time|xmas|s|o
+1985|Shakin' Stevens|Merry Christmas Everyone|xmas|s|o
+1986|Johnny Mathis|It's Beginning to Look a Lot Like Christmas|xmas|s|c
+1986|Chris Rea|Driving Home for Christmas|xmas|s|o
+1986|"Weird Al" Yankovic|Christmas at Ground Zero|xmas|s|o
+1987|Run-D.M.C.|Christmas in Hollis|xmas|g|o
+1987|Madonna|Santa Baby|xmas|s|c
+1987|U2|Christmas (Baby Please Come Home)|xmas|g|c
+1987|John Mellencamp|I Saw Mommy Kissing Santa Claus|xmas|s|c
+1987|Whitney Houston|Do You Hear What I Hear?|xmas|s|c
+1987|Eurythmics|Winter Wonderland|xmas|g|c
+1987|Bob Seger|The Little Drummer Boy|xmas|s|c|Drummer Boy
+1987|The Pogues & Kirsty MacColl|Fairytale of New York|xmas|g|o
+1987|Bob Rivers|The Twelve Pains of Christmas|xmas|s|o|12 Pains of Christmas
+1989|New Kids on the Block|This One's for the Children|xmas|g|o
+1992|Tom Petty|Christmas All Over Again|xmas|s|o
+1993|Harry Connick Jr.|(It Must've Been Ol') Santa Claus|xmas|s|o
+1993|Boyz II Men|Let It Snow|xmas|g|o
+1994|Mariah Carey|All I Want for Christmas Is You|xmas|s|o
+1994|Mariah Carey|Christmas (Baby Please Come Home)|xmas|s|c
+1994|Mariah Carey|Santa Claus Is Comin' to Town|xmas|s|c
+1994|Mariah Carey|O Holy Night|xmas|s|c
+1996|Trans-Siberian Orchestra|Christmas Eve / Sarajevo 12/24|xmas|g|-|Christmas Eve Sarajevo;Carol of the Bells;Sarajevo
+1997|Hanson|Run Rudolph Run|xmas|g|c|Run Run Rudolph
+1998|*NSYNC|Merry Christmas, Happy Holidays|xmas|g|o
+1998|Céline Dion|O Holy Night|xmas|s|c
+2000|Britney Spears|My Only Wish (This Year)|xmas|s|o
+2000|Christina Aguilera|The Christmas Song (Chestnuts Roasting on an Open Fire)|xmas|s|c|Chestnuts Roasting;Chestnuts
+2001|Destiny's Child|8 Days of Christmas|xmas|g|o|Eight Days of Christmas
+2001|Blink-182|I Won't Be Home for Christmas|xmas|g|o
+2001|Jimmy Eat World|Last Christmas|xmas|g|c
+2003|Leon Redbone & Zooey Deschanel|Baby, It's Cold Outside|xmas|g|c
+2003|Fall Out Boy|Yule Shoot Your Eye Out|xmas|g|o
+2003|The Darkness|Christmas Time (Don't Let the Bells End)|xmas|g|o
+2004|Josh Groban|Believe|xmas|s|o
+2004|My Chemical Romance|All I Want for Christmas Is You|xmas|g|c
+2006|Sarah McLachlan|River|xmas|s|c
+2007|Josh Groban|I'll Be Home for Christmas|xmas|s|c
+2007|Chris Brown|This Christmas|xmas|s|c
+2008|Straight No Chaser|The 12 Days of Christmas|xmas|g|c|Twelve Days of Christmas
+2009|Bob Dylan|Must Be Santa|xmas|s|c
+2010|Coldplay|Christmas Lights|xmas|g|o
+2010|Mariah Carey|Oh Santa!|xmas|s|o
+2010|Train|Shake Up Christmas|xmas|g|o
+2011|Justin Bieber|Mistletoe|xmas|s|o
+2011|Michael Bublé|It's Beginning to Look a Lot Like Christmas|xmas|s|c
+2011|Michael Bublé|Holly Jolly Christmas|xmas|s|c
+2011|Michael Bublé|Santa Claus Is Coming to Town|xmas|s|c
+2012|Pentatonix|Carol of the Bells|xmas|g|c
+2012|Dropkick Murphys|The Season's Upon Us|xmas|g|o
+2013|Kelly Clarkson|Underneath the Tree|xmas|s|o
+2013|Kelly Clarkson|Run Run Rudolph|xmas|s|c|Run Rudolph Run
+2013|Ariana Grande|Last Christmas|xmas|s|c
+2013|Leona Lewis|One More Sleep|xmas|s|o
+2013|Pentatonix|Little Drummer Boy|xmas|g|c
+2014|Ariana Grande|Santa Tell Me|xmas|s|o
+2014|Pentatonix|Mary, Did You Know?|xmas|g|c
+2014|Pentatonix|That's Christmas to Me|xmas|g|o
+2014|Idina Menzel & Michael Bublé|Baby, It's Cold Outside|xmas|g|c
+2014|Sam Smith|Have Yourself a Merry Little Christmas|xmas|s|c
+2016|Pentatonix|Hallelujah|xmas|g|c
+2017|Sia|Snowman|xmas|s|o
+2017|Sia|Santa's Coming for Us|xmas|s|o
+2017|Gwen Stefani & Blake Shelton|You Make It Feel Like Christmas|xmas|g|o
+2018|Katy Perry|Cozy Little Christmas|xmas|s|o
+2019|Jonas Brothers|Like It's Christmas|xmas|g|o
+2019|Taylor Swift|Christmas Tree Farm|xmas|s|o
+2020|Justin Bieber|Rockin' Around the Christmas Tree|xmas|s|c
+2021|Ed Sheeran & Elton John|Merry Christmas|xmas|g|o
+2021|Kelly Clarkson & Ariana Grande|Santa, Can't You Hear Me|xmas|g|o
+2022|Backstreet Boys|Last Christmas|xmas|g|c
+2022|Sabrina Carpenter|A Nonsense Christmas|xmas|s|o|Nonsense
+2023|Cher|DJ Play a Christmas Song|xmas|s|o

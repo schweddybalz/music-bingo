@@ -220,11 +220,12 @@
   .roomrow.open .sub { display: block; }
 </style>
 </head>
-<body>
+<body class="tv">
 <header>
-  <span class="logo">MUSIC BINGO</span>
+  <span class="logo" id="logo">MUSIC BINGO</span>
   <div class="modes" id="types"><button data-g="bingo">Bingo</button><button data-g="timeline">Timeline</button></div>
   <div class="modes" id="modes"><button data-m="beginner">Beginner</button><button data-m="expert">Expert</button></div>
+  <button class="btn small" id="xmasBtn" title="Christmas songs, snow and lights">🎄 Christmas</button>
   <span id="roundNo"></span>
   <span class="spacer"></span>
   <div id="miniJoin" hidden><img id="miniQr" alt="Join"><span id="miniUrl"></span></div>
@@ -292,7 +293,7 @@
         <p class="note">Deals everyone fresh cards and keeps the same players.</p>
         <h3>Rounds</h3>
         <div class="row"><label>Answer timer</label><input id="setTimer" class="num" type="number" min="10" max="300"> seconds</div>
-        <label class="check"><input type="checkbox" id="setGreen"> Beginner green: name the artist (off = "group or solo" choice)</label>
+        <label class="check"><input type="checkbox" id="setGreen"> Beginner green: name the artist (off = "group or solo" choice; Christmas uses "name the song")</label>
         <label class="check"><input type="checkbox" id="setFair"> Fair spin — every color comes up once in each set of 5 spins</label>
         <h3>Timeline</h3>
         <div class="row"><label>Cards to win</label><input id="setTarget" class="num" type="number" min="3" max="20"></div>
@@ -346,6 +347,7 @@
       </section>
 
       <section data-pane="songs">
+        <p class="note" id="xmasPool" hidden>🎄 Christmas is on: games use only the Christmas list, so the genres, decades and playlists below are ignored. Turn it off in the lobby to go back.</p>
         <p class="note" id="poolOff" hidden>The song pool is used when Spotify plays the songs (🎵 Music tab).</p>
         <div id="poolSec">
           <h3>Song pool <span id="poolCount" class="hcount"></span></h3>
@@ -380,6 +382,7 @@
 </div>
 
 <script src="common.js"></script>
+<script src="xmas.js"></script>
 <script>
   const $ = id => document.getElementById(id);
   let S = null, prevPhase = null, prevRound = 0, spinAnim = null, tick = null, lastBeepSec = null, showLobby = false;
@@ -426,6 +429,12 @@
   function render(s) {
     const firstRender = !S;
     S = s;
+    XMAS.set(s.xmas);
+    // PraulBox's cards open /tv?edition=xmas or ?edition=regular: switch once, then forget it so a refresh doesn't switch again
+    const want = new URLSearchParams(location.search).get("edition");
+    if (want) { history.replaceState(null, "", location.pathname); conn.send({ t: "edition", xmas: want === "xmas" }); }
+    $("xmasBtn").hidden = s.phase !== "lobby";
+    $("xmasBtn").classList.toggle("pink", !!s.xmas); $("xmasBtn").textContent = s.xmas ? "🎄 Christmas: on" : "🎄 Christmas: off";
     const inLobby = s.phase === "lobby" || showLobby;
     $("lobby").hidden = !inLobby; $("stage").hidden = inLobby; $("players").hidden = inLobby; $("side").hidden = inLobby;
 
@@ -847,7 +856,7 @@
     if (s.phase === "locked" && r) { $("timer").hidden = false; $("timer").textContent = "Time's up!"; }
     const song = r && r.song;
     $("song").classList.toggle("show", !!song && ["reveal", "over"].includes(s.phase));
-    if (song) { $("songTitle").textContent = "🎵 " + song.title; $("songMeta").textContent = song.artist + " · " + song.year + (song.playlist ? " · " + song.playlist : ""); }
+    if (song) { $("songTitle").textContent = "🎵 " + song.title; $("songMeta").textContent = song.artist + " · " + song.year + (song.cover ? " · " + (song.cover === "cover" ? "Cover" : "Original") : "") + (song.playlist ? " · " + song.playlist : ""); }
     renderControls(s);
   }
 
@@ -904,7 +913,7 @@
     } else if (s.phase === "reveal") {
       const t = s.round.truth || {};
       const st = document.createElement("span"); st.className = "status";
-      st.textContent = "Answer: " + (t.year ?? (t.solo ? (t.solo === "solo" ? "Solo" : "Group") : (t.title || t.artist || ""))) + " · tap ✓/✗ on a player to override";
+      st.textContent = "Answer: " + (t.year ?? (t.cover ? (t.cover === "cover" ? "Cover" : "Original") : t.solo ? (t.solo === "solo" ? "Solo" : "Group") : (t.title || t.artist || ""))) + " · tap ✓/✗ on a player to override";
       const mc = musicControls(s);
       box.append(st); if (mc) box.append(mc);
       box.append(btn("Change answer", "minor", () => { editingTruth = 0; box.dataset.phase = ""; box.innerHTML = ""; truthDraft = {}; box.append(truthForm(S), btn("Cancel", "minor", cancelEdit)); editingTruth = S.roundNo; }), ...nextButtons(s));
@@ -941,12 +950,13 @@
     const cat = s.round.category, wrap = document.createElement("div"); wrap.className = "truth";
     const go = btn("Reveal", "pink", () => submit());
     const submit = () => { editingTruth = 0; $("controls").dataset.phase = ""; conn.send({ t: "reveal", truth: truthDraft }); };
-    if (cat.type === "solo") {
+    if (cat.type === "solo" || cat.type === "cover") {
+      const cov = cat.type === "cover", f = cat.type;
       const lab = document.createElement("label"); lab.textContent = "Correct answer:";
       const seg = document.createElement("div"); seg.className = "seg";
-      ["solo", "group"].forEach(v => {
-        const b = document.createElement("button"); b.textContent = v === "solo" ? "Solo" : "Group";
-        b.onclick = () => { truthDraft.solo = v; seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); go.disabled = false; };
+      (cov ? ["original", "cover"] : ["solo", "group"]).forEach(v => {
+        const b = document.createElement("button"); b.textContent = v[0].toUpperCase() + v.slice(1);
+        b.onclick = () => { truthDraft[f] = v; seg.querySelectorAll("button").forEach(x => x.classList.toggle("on", x === b)); go.disabled = false; };
         seg.append(b);
       });
       go.disabled = true; wrap.append(lab, seg, go);
@@ -1042,6 +1052,7 @@
   }
   document.querySelectorAll("#stabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
   const closeSettings = () => $("settings").classList.remove("open");
+  $("xmasBtn").onclick = () => conn.send({ t: "edition", xmas: !S.xmas });
   $("gear").onclick = () => { $("settings").classList.add("open"); showTab(setTab); renderSettings(S); };
   $("closeSettings").onclick = closeSettings;
   $("settings").addEventListener("click", e => { if (e.target.id === "settings") closeSettings(); });   // tap outside
@@ -1176,6 +1187,7 @@
       if (!sel.options.length) sel.innerHTML = `<option value="${MB.esc(m.deviceId)}" data-name="${MB.esc(m.deviceName)}">${MB.esc(m.deviceName || "Wherever Spotify is already playing (best for Sonos)")}</option>`;
     }
     if (document.activeElement !== $("spStart")) $("spStart").value = m.startSec || 0;
+    $("xmasPool").hidden = !s.xmas;
     $("pBuiltin").checked = m.builtin; $("builtinCount").textContent = m.builtinCount;
     $("poolCount").textContent = `— ${m.poolSize} songs, ${m.unplayed} not played yet`;
     const gBox = $("pGenres"); gBox.innerHTML = "";

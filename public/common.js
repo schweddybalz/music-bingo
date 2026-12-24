@@ -70,13 +70,14 @@ const MB = {
   promptText(cat) {
     return {
       year: "What year was it released?", before2000: "Released before 2000?", decade: "Which decade?",
-      solo: "Solo artist or group?", title: "What's the song title?", artist: "Who's the group or singer?",
+      solo: "Solo artist or group?", cover: "Is this the original version, or a cover?", title: "What's the song title?", artist: "Who's the group or singer?",
     }[cat.type];
   },
   fmtAnswer(cat, a) {
     if (a == null || a === "") return "—";
     if (cat.type === "decade") return a + "s";
     if (cat.type === "before2000") return a === "yes" ? "Yes" : "No";
+    if (cat.type === "cover") return a === "cover" ? "Cover" : "Original";
     if (cat.type === "solo") return a === "solo" ? "Solo" : "Group";
     return a;
   },

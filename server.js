@@ -30,9 +30,15 @@ const DECADES = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020];   // 1950 = "5
 const readJSON = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(DATA_DIR, f), "utf8")); } catch { return d; } };
 const writeJSON = (f, v) => fs.writeFile(path.join(DATA_DIR, f), JSON.stringify(v), () => {});
 const songKey = s => norm(s.artist) + "|" + norm(s.title);
-const BUILTIN = fs.readFileSync(path.join(__dirname, "songs.txt"), "utf8").split("\n")
+const ALLSONGS = fs.readFileSync(path.join(__dirname, "songs.txt"), "utf8").split("\n")
   .filter(l => l.trim() && !l.startsWith("#"))
-  .map(l => { const [year, artist, title, genre, solo] = l.split("|").map(x => x.trim()); return { year: Number(year), artist, title, genre, solo: solo === "s" ? "solo" : "group", src: "builtin" }; });
+  .map(l => { const [year, artist, title, genre, solo, orig, alt] = l.split("|").map(x => x.trim());
+    const s = { year: Number(year), artist, title, genre, solo: solo === "s" ? "solo" : "group", src: "builtin" };
+    if (genre === "xmas") { s.cover = { o: "original", c: "cover" }[orig] || null; s.alt = alt ? alt.split(";").map(x => x.trim()) : []; }
+    return s; });
+const BUILTIN = ALLSONGS.filter(s => s.genre !== "xmas");
+const XMAS = ALLSONGS.filter(s => s.genre === "xmas");   // 🎄 Christmas edition: its own list, never mixed into regular games
+const xmasOn = () => !!game.settings.xmas;
 let playlists = readJSON("playlists.json", {});   // id -> {name, tracks:[...]}
 let played = new Set(readJSON("played.json", []));
 let yearFix = readJSON("yearfix.json", {});        // songKey -> corrected year
@@ -42,6 +48,7 @@ const rippedKeys = () => new Set(ripped.map(r => r.key));
 const songYear = s => yearFix[songKey(s)] || s.year;
 
 function songPool() {
+  if (xmasOn()) { const gone = rippedKeys(); return XMAS.filter(s => !gone.has(songKey(s))); }
   const m = game.settings.music, out = [];
   const decOk = y => m.decades.includes(y < 1960 ? 1950 : y >= 2020 ? 2020 : Math.floor(y / 10) * 10);
   if (m.builtin) for (const s of BUILTIN) if (m.genres.includes(s.genre) && decOk(songYear(s))) out.push(s);
@@ -52,12 +59,16 @@ function songPool() {
   const seen = rippedKeys();   // ripped-up songs never come back
   return out.filter(s => { const k = songKey(s); if (seen.has(k)) return false; seen.add(k); return true; });
 }
-function pickSong() {
-  const pool = songPool();
+let recentTitles = [];   // Christmas has several versions of the same song: keep them well apart
+function pickSong(needCover) {
+  let pool = songPool();
+  if (needCover) pool = pool.filter(s => s.cover);   // "Original or cover?" needs a song with a clear answer
   if (!pool.length) return null;
   let fresh = pool.filter(s => !played.has(songKey(s)));
   if (!fresh.length) { for (const s of pool) played.delete(songKey(s)); fresh = pool; toTV({ t: "toast", msg: "Every song in the pool has been played — starting over" }); }
+  if (xmasOn()) { const apart = fresh.filter(s => !recentTitles.includes(titleKey(s.title))); if (apart.length) fresh = apart; }
   const s = fresh[rand(fresh.length)];
+  if (xmasOn()) recentTitles = [...recentTitles, titleKey(s.title)].slice(-12);
   played.add(songKey(s)); writeJSON("played.json", [...played]);
   return Object.assign({}, s, { year: songYear(s) });
 }
@@ -255,7 +266,9 @@ const CATEGORIES = {
     blue:   { name: "3 years up or down", type: "year", tol: 3 },
   },
 };
-const TRUTH_FIELD = { year: "year", before2000: "year", decade: "year", solo: "solo", title: "title", artist: "artist" };
+// 🎄 Christmas edition: titles are the easy part and artists the hard part, so the greens change
+const XMAS_GREEN = { beginner: { name: "Name the song", type: "title" }, expert: { name: "Original or cover?", type: "cover" } };
+const TRUTH_FIELD = { cover: "cover", year: "year", before2000: "year", decade: "year", solo: "solo", title: "title", artist: "artist" };
 
 /* ---------------- Helpers ---------------- */
 const id = () => crypto.randomBytes(6).toString("hex");
@@ -307,6 +320,29 @@ function fuzzy(ans, truth) {
   if (Math.min(a.length, t.length) >= 4 && (a.includes(t) || t.includes(a))) return true;
   return 1 - lev(a, t) / Math.max(a.length, t.length) >= 0.75;
 }
+// Christmas titles: half of them contain "Christmas", so that word alone must not count as a match.
+// Compare what's left after removing it, and accept the part in brackets and any listed nicknames.
+const plain = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/&/g, " and ").replace(/^\s*(the|a)\s+/, "").replace(/[^a-z0-9]/g, "");
+const titleKey = t => plain(String(t).replace(/\(.*?\)/g, " ")).replace(/coming/g, "comin").replace(/^runrunrudolph$/, "runrudolphrun");
+const xcore = s => plain(s).replace(/ch?ri?st?mas+|x-?mas/g, "");
+function xmasTitleOk(ans, truth) {
+  if (!plain(ans)) return false;
+  const song = XMAS.find(s => plain(s.title) === plain(truth));
+  const t = String(truth), inner = (t.match(/\((.*?)\)/) || [])[1];
+  const wants = [t, t.replace(/\(.*?\)/g, " "), inner, ...(song ? song.alt : [])].filter(x => x && plain(x));
+  const a = xcore(ans), p = plain(ans);
+  if (wants.some(w => plain(w) === p) && p !== "christmas") return true;
+  // Named a different Christmas song exactly ("Merry Christmas Everyone" for "Merry Xmas Everybody")? That's a miss.
+  if (XMAS.some(s => plain(s.title) !== plain(truth) && titleKey(s.title) !== titleKey(truth) && (plain(s.title) === p || plain(s.title.replace(/\(.*?\)/g, " ")) === p))) return false;
+  return wants.some(w => {
+    const c = xcore(w);
+    if (!a || !c) return false;
+    if (a === c) return true;
+    if (Math.min(a.length, c.length) >= 5 && ((a.includes(c) && c.length >= a.length * 0.6) || (c.includes(a) && a.length >= c.length * 0.6))) return true;
+    return 1 - lev(a, c) / Math.max(a.length, c.length) >= 0.75;
+  });
+}
+const titleOk = (ans, truth) => xmasOn() ? xmasTitleOk(ans, truth) : fuzzy(ans, truth);
 
 function judge(cat, ans, truth) {
   if (ans == null || ans === "") return false;
@@ -316,7 +352,8 @@ function judge(cat, ans, truth) {
     case "before2000": return Number.isFinite(y) && ans === (y < 2000 ? "yes" : "no");
     case "decade": return Number.isFinite(y) && Number(ans) === Math.floor(y / 10) * 10;
     case "solo": return ans === truth.solo;
-    case "title": return fuzzy(ans, truth.title);
+    case "title": return titleOk(ans, truth.title);
+    case "cover": return ans === truth.cover;
     case "artist": return fuzzy(ans, truth.artist);
   }
   return false;
@@ -325,7 +362,7 @@ function judge(cat, ans, truth) {
 /* ---------------- State ---------------- */
 function mergeSettings(saved = {}) {
   const d = {
-    timer: 60, fair: false, allowBuy: true, greenArtist: true,
+    xmas: false, timer: 60, fair: false, allowBuy: true, greenArtist: true,
     lights: { enabled: true, blink: true, timesup: true, rooms: [], pick: {} },
     music: { source: "manual", builtin: true, genres: ["pop", "rock", "hiphop", "rnb", "dance", "alt", "poppunk", "ska"], decades: [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020], playlists: [], deviceId: "", deviceName: "", startSec: 0, player: "spotify", haEntity: "", haEntities: [], haName: "" },
   };
@@ -373,6 +410,7 @@ function save() {
 function cats(mode) {
   const c = Object.assign({}, CATEGORIES[mode]);
   if (mode === "beginner" && game.settings.greenArtist !== false) c.green = { name: "Name the artist", type: "artist" };
+  if (xmasOn()) c.green = XMAS_GREEN[mode];
   return c;
 }
 function cat() { return game.round ? cats(game.mode)[game.round.color] : null; }
@@ -393,13 +431,14 @@ function playerPublic(p, reveal) {
 function baseView(reveal) {
   const c = cat();
   return {
+    xmas: xmasOn(),
     phase: game.phase, mode: game.mode, roundNo: game.roundNo, winners: game.winners,
     tally: game.tally, settings: { timer: game.settings.timer, fair: game.settings.fair, allowBuy: !!game.settings.allowBuy, greenArtist: game.settings.greenArtist !== false },
     round: game.round ? {
       color: game.round.color, hex: COLORS[game.round.color].hex, category: c,
       endsAt: game.round.endsAt, spinStart: game.round.spinStart,
       truth: reveal ? game.round.truth : undefined,
-      song: reveal && game.round.song ? { title: game.round.song.title, artist: game.round.song.artist, year: game.round.song.year, src: game.round.song.src, playlist: game.round.song.playlist } : undefined,
+      song: reveal && game.round.song ? { title: game.round.song.title, artist: game.round.song.artist, year: game.round.song.year, src: game.round.song.src, cover: game.round.song.cover || undefined, playlist: game.round.song.playlist } : undefined,
       hasSong: !!(game.round.song),
     } : null,
     colors: COLORS, categories: { beginner: cats("beginner"), expert: cats("expert") },
@@ -492,7 +531,7 @@ function spin() {
   game.roundNo++;
   game.round = { color, spinStart: Date.now(), endsAt: null, truth: {} };
   if (musicOn()) {
-    const song = pickSong();
+    const song = pickSong(cats(game.mode)[color].type === "cover");
     if (song) { game.round.song = song; playSong(song); }
     else toTV({ t: "toast", msg: "No songs match your pool settings" });
   }
@@ -516,7 +555,7 @@ function lock(timesUp) {
   const song = game.round.song;
   if (song) {
     const c = cat(), field = TRUTH_FIELD[c.type];
-    const val = field === "year" ? song.year : field === "solo" ? song.solo : song[field];
+    const val = field === "year" ? song.year : song[field];
     if (val) return setTimeout(() => reveal({ [field]: val }, true), timesUp ? 1500 : 300);
   }
   broadcast();
@@ -530,6 +569,7 @@ function reveal(truth, auto) {
   if (song && !auto) {   // host corrected the answer: remember it for next time
     if (truth.year && Number(truth.year) !== song.year) { song.year = Number(truth.year); yearFix[songKey(song)] = song.year; writeJSON("yearfix.json", yearFix); }
     if (truth.solo) song.solo = truth.solo;
+    if (truth.cover) song.cover = truth.cover;
     if (truth.title) song.title = truth.title;
     if (truth.artist) song.artist = truth.artist;
   }
@@ -611,6 +651,7 @@ function nextRound(force) {
   // owed squares and steals stay until the player uses them
   game.phase = "ready";
   game.round = null;
+  if (xmasOn()) lights.festive();
   broadcast();
 }
 
@@ -667,7 +708,7 @@ const isOn = u => teamMode() ? members(u).some(p => p.connected) : !!u.connected
 const who = p => teamMode() && unitOf(p) ? `${p.name} (${unitOf(p).name})` : p.name;
 
 function drawCard() {
-  const s = pickSong() || (() => { const b = BUILTIN[rand(BUILTIN.length)]; return Object.assign({}, b, { year: songYear(b) }); })();
+  const s = pickSong() || (() => { const list = xmasOn() ? XMAS : BUILTIN, b = list[rand(list.length)]; return Object.assign({}, b, { year: songYear(b) }); })();
   return s;
 }
 const cardOf = s => ({ year: s.year, title: s.title, artist: s.artist });
@@ -796,7 +837,7 @@ function tlReveal(truth, auto) {
     t.coopPts = coopScore(winnerPid === activeId(), t.guess, t.card);
   }
   let token = false;
-  if (!game.coop && owner && t.card.title && t.card.artist && fuzzy(t.guess.title, t.card.title) && fuzzy(t.guess.artist, t.card.artist) && owner.tokens < TL_MAX_TOKENS) { owner.tokens++; token = true; }
+  if (!game.coop && owner && t.card.title && t.card.artist && titleOk(t.guess.title, t.card.title) && fuzzy(t.guess.artist, t.card.artist) && owner.tokens < TL_MAX_TOKENS) { owner.tokens++; token = true; }
   t.cardRef = null;
   if (winnerPid) { const w = unitById(winnerPid); t.cardRef = Object.assign({}, t.card); tlInsert(w, t.cardRef); }
   t.result = { winnerPid, winnerName: winnerPid ? unitById(winnerPid).name : null, activeCorrect: winnerPid === activeId(), token,
@@ -827,7 +868,7 @@ function coopScore(correct, guess, card) {
   const g = guess || {};
   const pts = {
     place: correct ? COOP.place : 0,
-    title: card.title && fuzzy(g.title || "", card.title) ? COOP.title : 0,
+    title: card.title && titleOk(g.title || "", card.title) ? COOP.title : 0,
     artist: card.artist && fuzzy(g.artist || "", card.artist) ? COOP.artist : 0,
     year: g.year && Number(g.year) === Number(card.year) ? COOP.year : 0,
   };
@@ -865,7 +906,7 @@ function tlNext() {
   game.turn = (game.turn + 1) % n;
   // (no auto-skipping people whose phones are away — the host can play for them; remove someone who left in Settings → Players)
   game.tl = null; game.phase = "ready";
-  teamLights();
+  if (xmasOn() && !teamMode()) lights.festive(); else teamLights();
   broadcast();
 }
 function tlPlayerMsg(p, m) {
@@ -967,6 +1008,18 @@ const lights = (() => {
   return {
     loadRooms, pickedIn,
     land: rgb => effect(rgb, game.settings.lights.blink ? rgb : null, 3, 400, 300),
+    // 🎄 between rounds: every other light red and green
+    async festive() {
+      if (!on()) return;
+      const my = ++run;
+      try {
+        const e = await selected(); last = e; if (!e.length || my !== run) return;
+        if (!snapshot) { await ha("/api/services/scene/create", { scene_id: "music_bingo_before", snapshot_entities: e }); snapshot = true; }
+        const red = e.filter((_, i) => i % 2 === 0), green = e.filter((_, i) => i % 2);
+        if (my === run) await set(red, [255, 0, 0], 100);
+        if (green.length && my === run) await set(green, [0, 255, 40], 100);
+      } catch (err) { console.warn("lights:", err.message); }
+    },
     solid: rgb => effect(rgb, null, 0, 0, 0),                       // just set the color
     flashThen: (flashRgb, endRgb) => effect(endRgb, flashRgb, 4, 350, 250),   // flash one color, settle on another
     timesUp: rgb => game.settings.lights.timesup && effect(rgb, [255, 0, 0], 4, 350, 250),
@@ -1005,7 +1058,7 @@ async function hostAction(ws, m) {
       case "next": nextRound(!!m.force); break;
       case "newgame": newGame(m.mode, m.gameType, { coop: "coop" in m ? m.coop : (game.nextCoop !== undefined ? game.nextCoop : game.coop && game.coop.kind), teams: "teams" in m ? m.teams : (game.nextTeamMode ?? game.teamMode), teamCount: m.teamCount || game.nextTeamCount || game.teamCount }); break;
       case "start": if (game.phase === "lobby") {
-        game.phase = "ready"; if (game.type === "timeline") teamLights();
+        game.phase = "ready"; if (xmasOn() && !teamMode()) lights.festive(); else if (game.type === "timeline") teamLights();
         if (game.coop && musicOn() && units()[0] && units()[0].timeline[0]) {   // co-op: hear the card you start with
           const c = units()[0].timeline[0]; game.coop.starting = true;
           playSong(c).catch(e => toTV({ t: "toast", msg: "Music: " + e.message }));
@@ -1065,6 +1118,13 @@ async function hostAction(ws, m) {
         if ("coop" in m) game.nextCoop = m.coop || null;
         if (m.teamCount) game.nextTeamCount = Math.max(2, Math.min(4, Number(m.teamCount)));
         broadcast(); break;
+      case "edition": {   // 🎄 Christmas on/off — only before a game starts, because the songs and starting cards change
+        if (!!m.xmas === xmasOn()) break;
+        if (game.phase !== "lobby") { send(ws, { t: "toast", msg: "Start a new game first, then switch 🎄 Christmas on or off" }); break; }
+        game.settings.xmas = !!m.xmas; recentTitles = [];
+        if (game.type === "timeline") for (const u of units()) tlSetup(u);   // fresh starting cards from the right list
+        broadcast(); break;
+      }
       case "mode": if (["lobby", "ready"].includes(game.phase) && CATEGORIES[m.mode]) { game.mode = m.mode; broadcast(); } break;
       case "kick": delete game.players[m.pid]; broadcast(); break;
       case "settings":
@@ -1149,7 +1209,7 @@ async function hostAction(ws, m) {
         if (musicOn() && game.type === "timeline" && game.tl && ["placing", "challenge"].includes(game.phase)) {
           const song = pickSong(); if (song) { game.tl.song = song; playSong(song); broadcast(); }
         } else if (musicOn() && game.round && ["spinning", "answering", "locked"].includes(game.phase)) {
-          const song = pickSong();
+          const song = pickSong(cat().type === "cover");
           if (song) { game.round.song = song; playSong(song); broadcast(); }
         }
         break;
