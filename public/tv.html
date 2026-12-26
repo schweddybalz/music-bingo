@@ -225,7 +225,6 @@
   <span class="logo" id="logo">MUSIC BINGO</span>
   <div class="modes" id="types"><button data-g="bingo">Bingo</button><button data-g="timeline">Timeline</button></div>
   <div class="modes" id="modes"><button data-m="beginner">Beginner</button><button data-m="expert">Expert</button></div>
-  <button class="btn small" id="xmasBtn" title="Christmas songs, snow and lights">🎄 Christmas</button>
   <span id="roundNo"></span>
   <span class="spacer"></span>
   <div id="miniJoin" hidden><img id="miniQr" alt="Join"><span id="miniUrl"></span></div>
@@ -291,6 +290,9 @@
           <button class="btn small" id="newTl">Timeline</button>
         </div>
         <p class="note">Deals everyone fresh cards and keeps the same players.</p>
+        <h3>Edition</h3>
+        <label class="check"><input type="checkbox" id="setXmas"> 🎄 Christmas edition — holiday songs only, snow and lights</label>
+        <p class="note" id="xmasNote"></p>
         <h3>Rounds</h3>
         <div class="row"><label>Answer timer</label><input id="setTimer" class="num" type="number" min="10" max="300"> seconds</div>
         <label class="check"><input type="checkbox" id="setGreen"> Beginner green: name the artist (off = "group or solo" choice; Christmas uses "name the song")</label>
@@ -433,8 +435,8 @@
     // PraulBox's cards open /tv?edition=xmas or ?edition=regular: switch once, then forget it so a refresh doesn't switch again
     const want = new URLSearchParams(location.search).get("edition");
     if (want) { history.replaceState(null, "", location.pathname); conn.send({ t: "edition", xmas: want === "xmas" }); }
-    $("xmasBtn").hidden = s.phase !== "lobby";
-    $("xmasBtn").classList.toggle("pink", !!s.xmas); $("xmasBtn").textContent = s.xmas ? "🎄 Christmas: on" : "🎄 Christmas: off";
+    $("setXmas").checked = !!s.xmas; $("setXmas").disabled = s.phase !== "lobby";
+    $("xmasNote").textContent = s.phase === "lobby" ? "Switches the song list for the next game." : "Can only be switched in the lobby — start a new game first.";
     const inLobby = s.phase === "lobby" || showLobby;
     $("lobby").hidden = !inLobby; $("stage").hidden = inLobby; $("players").hidden = inLobby; $("side").hidden = inLobby;
 
@@ -1052,7 +1054,7 @@
   }
   document.querySelectorAll("#stabs button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
   const closeSettings = () => $("settings").classList.remove("open");
-  $("xmasBtn").onclick = () => conn.send({ t: "edition", xmas: !S.xmas });
+  $("setXmas").onchange = e => conn.send({ t: "edition", xmas: e.target.checked });
   $("gear").onclick = () => { $("settings").classList.add("open"); showTab(setTab); renderSettings(S); };
   $("closeSettings").onclick = closeSettings;
   $("settings").addEventListener("click", e => { if (e.target.id === "settings") closeSettings(); });   // tap outside
