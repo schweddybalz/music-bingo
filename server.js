@@ -512,6 +512,32 @@ function toTV(msg) { for (const ws of wss.clients) if (ws.role === "tv") send(ws
 
 /* ---------------- Game actions ---------------- */
 let timer = null;
+// After a rip: swap in a new song and start the round/turn over, if it's still in play.
+// Once answers are revealed (or the card is judged) the round just carries on — Next moves on as usual.
+function ripReplace(roundNo) {
+  if (!musicOn() || game.roundNo !== roundNo) return;
+  if (game.type === "timeline") {
+    const t = game.tl;
+    if (!t || !["placing", "challenge"].includes(game.phase)) return;
+    const song = pickSong(); if (!song) return toTV({ t: "toast", msg: "No songs match your pool settings" });
+    for (const c of t.challenges) { const u = unitById(c.pid); if (u) u.tokens = Math.min(TL_MAX_TOKENS, u.tokens + 1); }   // give challenge tokens back
+    Object.assign(t, { song, slot: null, pick: null, placedBy: null, locked: false, guess: { title: "", artist: "", year: "" }, challenges: [], passes: [] });
+    playSong(song); toTV({ t: "toast", msg: "🎵 New song — same turn" });
+    tlStartPlacing();
+  } else {
+    if (!game.round || !["spinning", "answering"].includes(game.phase)) return;
+    const song = pickSong(cat().type === "cover"); if (!song) return toTV({ t: "toast", msg: "No songs match your pool settings" });
+    game.round.song = song; playSong(song);
+    if (game.phase === "answering") {   // fresh answers and a full timer for the new song
+      for (const p of Object.values(game.players)) Object.assign(p, { answer: null, lockedIn: false });
+      clearRoundTimer();
+      game.round.endsAt = Date.now() + game.settings.timer * 1000;
+      timer = setTimeout(() => lock(true), game.settings.timer * 1000);
+    }
+    toTV({ t: "toast", msg: "🎵 New song — answers reset" });
+    broadcast();
+  }
+}
 function clearRoundTimer() { clearTimeout(timer); timer = null; }
 
 function pickColor() {
@@ -1185,6 +1211,7 @@ async function hostAction(ws, m) {
         if (!ripped.some(r => r.key === key)) { ripped.push({ key, title: song.title, artist: song.artist, year: song.year }); writeJSON("ripped.json", ripped); }
         toTV({ t: "ripped", title: song.title, artist: song.artist, year: song.year });   // the big tear-it-up moment
         if (musicOn()) (viaHA() ? haPlayer("media_pause") : spotify.pause(device())).catch(() => {});   // stop the offending song
+        const rn = game.roundNo; setTimeout(() => ripReplace(rn), 3600);   // after the animation: a fresh song for the same round
         broadcast(); break;
       }
       case "unrip": ripped = ripped.filter(r => r.key !== m.key); writeJSON("ripped.json", ripped); broadcast(); break;

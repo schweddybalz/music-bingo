@@ -193,7 +193,7 @@
     }
 
     // Answer area
-    const key = s.roundNo + ":" + s.mode;
+    const key = s.roundNo + ":" + s.mode + ":" + ((s.round && s.round.endsAt) || "");   // endsAt changes when a ripped song is replaced
     if (s.phase === "answering") {
       if (answerKey !== key) { answerKey = key; draft = me.answer; buildAnswer(cat); }
       $("answer").hidden = false;
